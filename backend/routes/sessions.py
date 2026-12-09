@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api", tags=["sessions"])
 def create_session(request_body: StartSessionRequest, request: Request) -> StartSessionResponse:
     enforce_rate_limit(request)
     session = start_session(
+        question_bank_season=request_body.question_bank_season,
         practice_mode=request_body.practice_mode,
         practice_type=request_body.practice_type,
         part1_topic=request_body.part1_topic,

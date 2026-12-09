@@ -98,7 +98,7 @@ export function buildDiagnosticCopyText(snapshot) {
   const playback = snapshot.playback || {};
   const storage = snapshot.storage || {};
   const lines = [
-    "Examiner Victoria runtime diagnostics",
+    "Say It Again runtime diagnostics",
     `Time: ${snapshot.time || new Date().toISOString()}`,
     `User agent: ${environment.userAgent || "unknown"}`,
     `Device: ${environment.deviceType || "unknown"}`,

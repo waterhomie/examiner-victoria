@@ -1,7 +1,7 @@
 // Error classification and copy. V4 copy: short B1 English, one action each.
 // The matching rules are unchanged from V3; only the wording changed.
 
-export const VOICE_UNAVAILABLE_MESSAGE = "Victoria can't speak right now. The question is shown as text.";
+export const VOICE_UNAVAILABLE_MESSAGE = "Clara can't speak right now. The question is shown as text.";
 export const INVALID_ANSWER_MESSAGE = "We couldn't find any words. Try again, or type your answer.";
 
 // Error kinds map to the four V2.2 error cards (plus a generic one).
@@ -80,13 +80,13 @@ export function friendlyError(err, fallback) {
     return VOICE_UNAVAILABLE_MESSAGE;
   }
   if (/not reachable|VITE_API_BASE|backend service/i.test(message)) {
-    return "We can't reach Victoria. Check your connection.";
+    return "We can't reach Clara. Check your connection.";
   }
   if (/^5\d\d\b|bad gateway|service unavailable/i.test(message)) {
-    return "Victoria is busy right now. Please try again soon.";
+    return "Clara is busy right now. Please try again soon.";
   }
   if (/timed out|waking up/i.test(message)) {
-    return "Victoria is taking too long. Please try again.";
+    return "Clara is taking too long. Please try again.";
   }
   if (/network|failed to fetch|load failed/i.test(message)) {
     return "Your connection is unstable. Please try again.";

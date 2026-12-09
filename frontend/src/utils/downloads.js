@@ -15,13 +15,13 @@ export function downloadTextFile(filename, content) {
 
 export function buildTranscriptText(session) {
   const lines = [
-    "Examiner Victoria - IELTS Speaking Transcript",
+    "Say It Again - IELTS Speaking Transcript",
     `Session ID: ${session?.session_id || "unknown"}`,
     "",
   ];
 
   (session?.messages || []).forEach((message, index) => {
-    const speaker = message.role === "assistant" ? "Victoria" : "Candidate";
+    const speaker = message.role === "assistant" ? "Examiner" : "Candidate";
     const phase = message.phase ? ` [${message.phase}]` : "";
     lines.push(`${index + 1}. ${speaker}${phase}`);
     lines.push(String(message.content || "").replace(/\n{3,}/g, "\n\n"));
@@ -48,7 +48,7 @@ export function buildPracticeRecordText(session, report) {
   const cueCard = session?.cue_card || {};
 
   const lines = [
-    "Examiner Victoria - Practice Record",
+    "Say It Again - Practice Record",
     `Generated at: ${new Date().toLocaleString()}`,
     `Session ID: ${session?.session_id || "unknown"}`,
     "",

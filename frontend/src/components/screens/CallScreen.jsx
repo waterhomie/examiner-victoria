@@ -67,16 +67,16 @@ export function CallScreen({ state, onCall, onBack }) {
 
       <div className="call-body">
         <Monogram size="lg" speaking={starting} />
-        <h1 className="serif call-name">Victoria</h1>
+        <h1 className="serif call-name">Clara</h1>
         <p className="call-sub">Your IELTS speaking examiner</p>
 
         <ul className="checks">
           <Check state={micState} title={mic === "granted" ? "Microphone ready" : "Microphone"} detail={micDetail} />
           <Check
             state={netState}
-            title={netState === "ok" ? "Connection OK" : netState === "bad" ? "Can't reach Victoria" : "Checking connection"}
+            title={netState === "ok" ? "Connection OK" : netState === "bad" ? "Can't reach Clara" : "Checking connection"}
           />
-          <Check state="tip" title="Turn your volume up" detail="Victoria asks every question out loud" />
+          <Check state="tip" title="Turn your volume up" detail="Clara asks every question out loud" />
         </ul>
 
         {state.error ? <p className="call-error" role="alert">{state.error.message}</p> : null}
@@ -85,7 +85,7 @@ export function CallScreen({ state, onCall, onBack }) {
       <footer className="cta">
         <button className="btn call-btn" type="button" onClick={onCall} disabled={starting} data-testid="call-button">
           <Icon name="phone" />
-          {starting ? "Calling…" : "Call Victoria"}
+          {starting ? "Calling…" : "Call Clara"}
         </button>
       </footer>
     </main>

@@ -93,7 +93,7 @@ def coach_spoken_answer(
 
     answer_length = "LONG" if len(spoken_words) >= LONG_ANSWER_WORD_THRESHOLD else "SHORT"
     prompt = f"""
-You are Victoria, an IELTS Speaking coach.
+You are Clara, an IELTS Speaking coach.
 
 Return exactly three labelled lines:
 CORRECTION: NONE

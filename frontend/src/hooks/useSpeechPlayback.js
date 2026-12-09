@@ -191,7 +191,7 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
         setSpeechState({ text, status: "pending" });
 
         if (!/play|autoplay|notallowed/i.test(err?.message || "")) {
-          onErrorChange("Tap Replay to hear Victoria.");
+          onErrorChange("Tap Replay to hear Clara.");
         }
       }
     },

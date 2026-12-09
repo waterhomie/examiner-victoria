@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import { PRACTICE_TYPES, TRAINING_MODES } from "../../config/appConfig.js";
 import { greeting, partLabel } from "../../utils/sessionView.js";
 import { Icon } from "../ui.jsx";
@@ -20,21 +19,49 @@ export function HomeScreen({
   onResume,
   onOpenSettings,
 }) {
-  const { trainingMode, practiceType, part1Topic, cueCardTitle, practiceOptions } = state;
-  const topics = practiceOptions.part1_topics || [];
-  const cards = useMemo(() => (practiceOptions.cue_cards || []).map((card) => card.title), [practiceOptions.cue_cards]);
+  const { trainingMode, practiceType, part1Topic, cueCardTitle, practiceOptions, questionBankSeason } = state;
+  const seasons = practiceOptions.seasons || [];
+  const season = seasons.find((option) => option.id === (questionBankSeason || practiceOptions.default_season));
+  const topics = season?.part1_topics || (practiceOptions.part1_topics || []).map((name) => ({ name }));
+  const cards = season?.cue_cards || practiceOptions.cue_cards || [];
   const usesTopic = practiceType === "part1";
   const usesCard = practiceType === "part2" || practiceType === "part3";
-  const pool = usesTopic ? topics : usesCard ? cards : [];
+  const entries = usesTopic ? topics : usesCard ? cards : [];
+  const nameKey = usesTopic ? "name" : "title";
+  const pool = entries.map((item) => item[nameKey]);
+  const groups = new Map();
+  for (const item of entries) {
+    const category = item.category || "";
+    if (!groups.has(category)) groups.set(category, []);
+    groups.get(category).push(item);
+  }
+  const optionFor = (item) => <option key={item[nameKey]} value={item[nameKey]}>{item[nameKey]}</option>;
   const selected = usesTopic ? part1Topic : cueCardTitle;
   const chips = pickChips(pool, selected);
   const setSelected = (value) => onChange(usesTopic ? { part1Topic: value } : { cueCardTitle: value });
   const bankLabel = practiceOptions.question_bank_label || "Question bank";
+  const topicPicker = (
+    <label className={usesCard ? "topic-more cue-card-picker" : "topic-more"}>
+      <span className="sr-only">All {usesTopic ? "topics" : "cue cards"}</span>
+      <select value="" onChange={(event) => {
+        const value = event.target.value;
+        if (value) setSelected(value);
+      }} data-testid="topic-select">
+        <option value="">{usesTopic ? "More…" : `All ${pool.length} cue cards`}</option>
+        {[...groups].map(([category, items]) => category ? (
+          <optgroup key={category} label={category}>{items.map(optionFor)}</optgroup>
+        ) : items.map(optionFor))}
+      </select>
+    </label>
+  );
 
   return (
     <main className="screen paper home" data-testid="home-screen">
       <header className="bar">
-        <span className="brand">Examiner Victoria</span>
+        <div className="home-brand">
+          <span className="brand">Say It Again</span>
+          <span className="home-brand-caption">IELTS Speaking Practice</span>
+        </div>
         <button className="icon-btn" type="button" onClick={onOpenSettings} aria-label="Settings" data-testid="open-settings">
           <Icon name="settings" />
         </button>
@@ -62,7 +89,21 @@ export function HomeScreen({
         <section className="bank-card" aria-label="Question bank">
           <span className="bank-dot" aria-hidden="true" />
           <span>
-            <b>{bankLabel}</b>
+            {season ? (
+              <select
+                aria-label="Question bank season"
+                data-testid="question-bank-season"
+                value={season.id}
+                onChange={(event) => onChange({
+                  questionBankSeason: event.target.value,
+                  part1Topic: "",
+                  cueCardTitle: "",
+                })}
+              >
+                {seasons.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
+            ) : <b>{bankLabel}</b>}
+            {season?.note ? <small>{season.note}</small> : null}
             <small>
               {topics.length ? `${topics.length} Part 1 topics` : "Part 1 topics"} · {cards.length ? `${cards.length} cue cards` : "cue cards"}
             </small>
@@ -114,6 +155,7 @@ export function HomeScreen({
               <button type="button" className={`topic-chip${!selected ? " is-on" : ""}`} onClick={() => setSelected("")}>
                 Any
               </button>
+              {usesCard ? topicPicker : null}
               {chips.map((item) => (
                 <button
                   key={item}
@@ -124,18 +166,7 @@ export function HomeScreen({
                   {item}
                 </button>
               ))}
-              <label className="topic-more">
-                <span className="sr-only">All {usesTopic ? "topics" : "cue cards"}</span>
-                <select value="" onChange={(event) => {
-                  const value = event.target.value;
-                  if (value) setSelected(value);
-                }} data-testid="topic-select">
-                  <option value="">More…</option>
-                  {pool.map((item) => (
-                    <option key={item} value={item}>{item}</option>
-                  ))}
-                </select>
-              </label>
+              {usesTopic ? topicPicker : null}
             </div>
           </section>
         ) : null}
