@@ -257,6 +257,40 @@ class AdaptiveFeedbackTests(unittest.TestCase):
         result = coach_part1_answer(QUESTION, ANSWER, True)
         self.assertEqual(build_reply(*result.feedback[:3], "Next?", merge_natural_version=True), "Next?")
 
+    def test_shopping_answer_keeps_natural_version_and_multiple_edits(self):
+        from .engine import process_answer_detailed
+
+        answer = (
+            "It depends on different situation. When you try to buy some clothes, "
+            "I think you'd better see it on your own. If you want to buy some trinkets, "
+            "better online, because it has more options."
+        )
+        rewrite = (
+            "It depends on different situations. When you try to buy some clothes, "
+            "I think you'd better see them in person. If you want to buy some trinkets, "
+            "it's better to buy them online because there are more options."
+        )
+        self.model.return_value = output(
+            answer, correction='Say "see them in person" instead of "see it on your own".',
+            rewrite=rewrite,
+        )
+        s = session()
+        s.current_question = "Is buying gifts online a good idea?"
+        feedback = process_answer_detailed(s, answer, source="text").feedback
+        self.assertEqual(feedback.natural_version, rewrite)
+        self.assertEqual(feedback.correction.replacement, "see them in person")
+        self.assertTrue(any(edit.text == "situation" and edit.replacement == "situations"
+                            for edit in feedback.edits))
+        self.assertFalse(grounded_rewrite(answer, rewrite.replace("trinkets", "jewellery")))
+        self.assertFalse(grounded_rewrite(answer, rewrite.replace("more options", "cheaper options")))
+        self.assertFalse(grounded_rewrite("I see it on my own.", "I see it in person."))
+
+        self.model.return_value = output(
+            answer, rewrite=rewrite.replace("trinkets", "jewellery"), MINIMAL_REWRITE=rewrite,
+        )
+        self.assertEqual(coach_part1_answer(s.current_question, answer, True).feedback[2], rewrite)
+        self.assertEqual(self.model.call_count, 2)
+
     def test_correction_quote_matches_spoken_case_insensitively(self):
         answer = "i like live in a low building"
         self.model.return_value = output(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+import re
 
 from .question_bank import (
     EXTRA_CUE_CARDS,
@@ -8,6 +9,9 @@ from .question_bank import (
     PART1_STUDY_QUESTIONS,
     PART1_WORK_QUESTIONS,
 )
+
+from .question_bank import sep_dec_2026
+from .schemas import QuestionBankSeason
 
 
 PART1_GENERAL_FOLLOWUPS = [
@@ -76,6 +80,36 @@ APP_BASE_CUE_CARDS = [
 
 ALL_CUE_CARDS = APP_BASE_CUE_CARDS + list(EXTRA_CUE_CARDS)
 EXPECTED_CUE_CARD_COUNT = 73
+ARCHIVE_SEASON = "may-aug"
+DEFAULT_SEASON = sep_dec_2026.SEASON_ID
+
+
+def _season_items(catalog, key, retained, additions):
+    by_name = {entry[key]: entry for entry in catalog}
+    included = [
+        {**by_name[name], "category": category,
+         "season_status": "core" if name in {"where you live", "hometown"} else "retained"}
+        for category, names in retained.items() for name in names
+    ]
+    return [{"season_status": "new", **entry} for entry in additions] + included
+
+
+SEASON_TOPICS = _season_items(
+    PART1_SECONDARY_TOPICS, "name", sep_dec_2026.RETAINED_TOPICS, sep_dec_2026.NEW_TOPICS,
+)
+SEASON_CARDS = _season_items(
+    ALL_CUE_CARDS, "title", sep_dec_2026.RETAINED_CARDS, sep_dec_2026.NEW_CARDS,
+)
+
+
+def _option(entry, key):
+    name = entry[key]
+    return {
+        key: name,
+        "id": re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
+        "category": entry.get("category"),
+        "status": entry.get("season_status"),
+    }
 
 
 def get_question_bank_summary() -> dict[str, int]:
@@ -105,26 +139,47 @@ QUESTION_BANK_LABEL = "May\u2013Aug candidate recall"
 
 def get_practice_options() -> dict:
     return {
+        "default_season": DEFAULT_SEASON,
+        "seasons": [
+            {
+                "id": DEFAULT_SEASON,
+                "label": "Sep–Dec 2026 · Mainland China",
+                "note": "Candidate recall reference · Initial selection",
+                "sources": list(sep_dec_2026.SOURCE_URLS),
+                "reviewed_on": sep_dec_2026.REVIEWED_ON,
+                "part1_topics": [_option(topic, "name") for topic in SEASON_TOPICS],
+                "cue_cards": [_option(card, "title") for card in SEASON_CARDS],
+            },
+            {
+                "id": ARCHIVE_SEASON,
+                "label": "May–Aug · Archive",
+                "note": "Candidate recall",
+                "part1_topics": [_option(topic, "name") for topic in PART1_SECONDARY_TOPICS],
+                "cue_cards": [_option(card, "title") for card in ALL_CUE_CARDS],
+            },
+        ],
         "part1_topics": [topic["name"] for topic in PART1_SECONDARY_TOPICS],
         "cue_cards": [{"title": card["title"]} for card in ALL_CUE_CARDS],
         "question_bank_label": QUESTION_BANK_LABEL,
     }
 
 
-def choose_part1_topic(topic_name: str | None = None) -> dict:
+def choose_part1_topic(topic_name: str | None = None, season: QuestionBankSeason = ARCHIVE_SEASON) -> dict:
+    pool = SEASON_TOPICS if season == DEFAULT_SEASON else PART1_SECONDARY_TOPICS
     if topic_name:
         normalized = topic_name.strip().lower()
-        for topic in PART1_SECONDARY_TOPICS:
+        for topic in pool:
             if topic["name"].lower() == normalized:
                 return topic
-    return random.choice(PART1_SECONDARY_TOPICS)
+    return random.choice(pool)
 
 
-def choose_cue_card(cue_card_title: str | None = None) -> dict:
+def choose_cue_card(cue_card_title: str | None = None, season: QuestionBankSeason = ARCHIVE_SEASON) -> dict:
+    pool = SEASON_CARDS if season == DEFAULT_SEASON else ALL_CUE_CARDS
     if cue_card_title:
         normalized = cue_card_title.strip().lower()
-        for card in ALL_CUE_CARDS:
+        for card in pool:
             if card["title"].lower() == normalized:
                 return card
-    return random.choice(ALL_CUE_CARDS)
+    return random.choice(pool)
 

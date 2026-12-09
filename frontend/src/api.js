@@ -1,7 +1,7 @@
 const API_BASE = import.meta.env?.VITE_API_BASE || "";
 const DEFAULT_TIMEOUT_MS = 30000;
 export const TTS_TIMEOUT_MS = 12000;
-const TTS_TIMEOUT_MESSAGE = "Victoria can't speak right now. The question is shown as text.";
+const TTS_TIMEOUT_MESSAGE = "Clara can't speak right now. The question is shown as text.";
 
 function telemetryUrl() {
   return `${API_BASE}/api/telemetry`;
@@ -33,9 +33,9 @@ async function request(path, options = {}) {
     });
   } catch (error) {
     if (error?.name === "AbortError") {
-      throw new Error(timeoutMessage || "Request timed out. Victoria's server may be waking up; please try again.");
+      throw new Error(timeoutMessage || "Request timed out. Clara's server may be waking up; please try again.");
     }
-    throw new Error("Victoria's server is not reachable. Please check the backend service and VITE_API_BASE.");
+    throw new Error("Clara's server is not reachable. Please check the backend service and VITE_API_BASE.");
   } finally {
     window.clearTimeout(timeoutId);
   }
@@ -116,6 +116,8 @@ export async function buildReport(session) {
   const response = await request("/api/report", {
     method: "POST",
     body: JSON.stringify({ session }),
+    timeoutMs: 90000,
+    timeoutMessage: "Your recap took longer than expected. Your answers are saved. Please try again.",
   });
   return response.json();
 }

@@ -798,7 +798,7 @@ def assert_part1_topic_selection_is_stable() -> None:
     original_choose_topic = exam_flow_service.choose_part1_topic
     original_sample = exam_flow_service.random.sample
 
-    def deterministic_choose_topic(topic_name: str | None = None) -> dict:
+    def deterministic_choose_topic(topic_name: str | None = None, season: str = "may-aug") -> dict:
         nonlocal random_index
         selected_names.append(topic_name)
         if topic_name == "Chosen Topic":
@@ -916,6 +916,29 @@ def main() -> None:
     assert_llm_timing_logs_are_safe()
     client = TestClient(app)
     originals = install_deterministic_ai_stubs()
+
+    options = client.get("/api/practice-options").json()
+    seasons = {item["id"]: item for item in options["seasons"]}
+    assert options["default_season"] == "2026-sep-dec"
+    assert len(seasons["may-aug"]["part1_topics"]) == 30
+    assert len(seasons["may-aug"]["cue_cards"]) == 73
+    for practice_mode in (True, False):
+        seasonal = client.post("/api/sessions", json={
+            "practice_mode": practice_mode, "practice_type": "part2",
+            "question_bank_season": "2026-sep-dec", "cue_card_title": "a place you found noisy",
+        }).json()["session"]
+        assert seasonal["question_bank_season"] == "2026-sep-dec"
+        assert seasonal["cue_card"]["title"] == "a place you found noisy"
+        assert seasonal["cue_card"]["category"] == "Places"
+        assert len(seasonal["cue_card"]["part3"]) == 4
+    archive = client.post("/api/sessions", json={
+        "question_bank_season": "may-aug", "practice_type": "part1", "part1_topic": "gifts",
+    }).json()["session"]
+    assert archive["part1_topic"] == "gifts"
+    current = client.post("/api/sessions", json={
+        "question_bank_season": "2026-sep-dec", "practice_type": "part1", "part1_topic": "shoes",
+    }).json()["session"]
+    assert current["part1_topic"] == "shoes" and len(current["part1_queue"]) == 4
 
     health = client.get("/api/health")
     assert health.status_code == 200, health.text

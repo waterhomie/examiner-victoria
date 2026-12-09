@@ -20,14 +20,14 @@ from .question_bank_service import (
     choose_cue_card,
     choose_part1_topic,
 )
-from .schemas import ChatMessage, ExamSession
+from .schemas import ChatMessage, ExamSession, QuestionBankSeason
 
 
 PART1_FIRST_QUESTION = "Do you work, or are you a student?"
 PRACTICE_PART1_QUESTION_COUNT = 4
 FIRST_MESSAGE = (
     "**Part 1 - Introduction and Interview**\n\n"
-    "Good afternoon. My name is Victoria, and I will be your examiner today. "
+    "Good afternoon. My name is Clara, and I will be your examiner today. "
     "Could you tell me your full name, please?"
 )
 
@@ -89,9 +89,10 @@ def start_session(
     answer_expansion_mode: bool = True,
     voice_playback_enabled: bool = True,
     feedback_adaptation: str = "standard",
+    question_bank_season: QuestionBankSeason = "may-aug",
 ) -> ExamSession:
-    selected_topic = choose_part1_topic(part1_topic)
-    cue_card = choose_cue_card(cue_card_title)
+    selected_topic = choose_part1_topic(part1_topic, question_bank_season)
+    cue_card = choose_cue_card(cue_card_title, question_bank_season)
     direct_part1_practice = practice_mode and practice_type in {"full", "part1"}
     secondary_question_count = PRACTICE_PART1_QUESTION_COUNT if direct_part1_practice else 3
     secondary_questions = random.sample(
@@ -100,6 +101,7 @@ def start_session(
     )
     session = ExamSession(
         session_id=str(uuid.uuid4()),
+        question_bank_season=question_bank_season,
         messages=[ChatMessage(role="assistant", content=FIRST_MESSAGE, phase="identity")],
         current_question=FIRST_MESSAGE,
         practice_mode=practice_mode,

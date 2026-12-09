@@ -39,7 +39,7 @@ export function Icon({ name, size = 18, strokeWidth = 2, className = "" }) {
 export function Monogram({ size = "md", speaking = false }) {
   return (
     <div className={`monogram monogram-${size}${speaking ? " is-speaking" : ""}`} aria-hidden="true">
-      V
+      C
     </div>
   );
 }

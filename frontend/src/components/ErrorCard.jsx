@@ -81,14 +81,14 @@ export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPend
   );
 }
 
-// Non-blocking: Victoria's voice failed but the question is on screen.
+// Non-blocking: Clara's voice failed but the question is on screen.
 export function VoiceBanner({ message, onRetry, onDismiss }) {
   if (!message) return null;
   return (
     <div className="voice-banner" role="status" data-testid="voice-banner">
       <Icon name="speaker" size={16} />
       <span>
-        <b>Victoria can't speak right now</b>
+        <b>Clara can't speak right now</b>
         <small>The question is shown as text.</small>
       </span>
       <button type="button" onClick={onRetry}>Try again</button>

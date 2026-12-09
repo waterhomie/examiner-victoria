@@ -17,6 +17,8 @@ from backend.question_bank import (
     PDF_PART1_SECONDARY_TOPICS,
 )
 
+from backend.question_bank_service import SEASON_CARDS, SEASON_TOPICS, get_practice_options
+
 APP_BUILT_IN_CUE_CARD_COUNT = 3
 APP_BUILT_IN_PART3_REFERENCE_COUNT = 12
 PROJECT_ROOT = Path(__file__).resolve().parent
@@ -84,7 +86,24 @@ def main():
             f"{label} should have at least 4 Part 3 questions.",
         )
 
+    seasonal = get_practice_options()["seasons"][0]
+    for key in ("part1_topics", "cue_cards"):
+        options = seasonal[key]
+        require(options and all(item["category"] for item in options), f"Missing seasonal {key} or category")
+        ids = [item["id"] for item in options]
+        require(all(ids) and len(ids) == len(set(ids)), f"Duplicate or empty seasonal {key} ID")
+    for topic in SEASON_TOPICS:
+        questions = topic["questions"]
+        minimum = 4 if topic["season_status"] == "new" else 1
+        require(len(questions) >= minimum and len(set(questions)) == len(questions),
+                f"Invalid seasonal Part 1 topic: {topic['name']}")
+    for card in SEASON_CARDS:
+        require(all(card.get(key) for key in ("title", "prompt", "follow_up")), "Incomplete seasonal cue card")
+        questions = card["part3"]
+        require(len(questions) >= 4 and len(set(questions)) == len(questions),
+                f"Invalid seasonal Part 3 questions: {card['title']}")
     print("Question bank sanity check passed.")
+    print(f"Sep-Dec 2026: {len(SEASON_TOPICS)} Part 1 topics, {len(SEASON_CARDS)} Part 2 cue cards.")
     print(f"Part 1 topics: {len(PART1_SECONDARY_TOPICS) + 2}")
     print(f"Part 1 questions: {part1_total_count}")
     print(f"Part 2 bank cue cards: {len(EXTRA_CUE_CARDS)}")

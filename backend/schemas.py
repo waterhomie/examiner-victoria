@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 Role = Literal["assistant", "user", "system"]
 PracticeType = Literal["full", "part1", "part2", "part3"]
+QuestionBankSeason = Literal["may-aug", "2026-sep-dec"]
 QuestionSource = Literal["bank", "dynamic", "fallback"]
 FeedbackAdaptation = Literal["standard", "adaptive"]
 SupportState = Literal["unknown", "guided", "balanced", "refinement"]
@@ -67,6 +68,7 @@ class CandidateAnswer(BaseModel):
 
 class ExamSession(BaseModel):
     session_id: str
+    question_bank_season: QuestionBankSeason = "may-aug"
     phase: Phase = "identity"
     messages: list[ChatMessage] = Field(default_factory=list)
     current_question: str = ""
@@ -104,6 +106,7 @@ class ExamSession(BaseModel):
 
 
 class StartSessionRequest(BaseModel):
+    question_bank_season: QuestionBankSeason = "may-aug"
     practice_mode: bool = True
     practice_type: PracticeType = "full"
     part1_topic: str | None = None

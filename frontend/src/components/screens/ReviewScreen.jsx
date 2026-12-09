@@ -70,7 +70,7 @@ export function ReviewBody({ turn, onListen, showQuestion = true }) {
           {extraTip ? (
             <details>
               <summary>Next step</summary>
-              <p>{extraTip}</p>
+              <p className="serif">{extraTip}</p>
             </details>
           ) : null}
           {feedback?.natural_version ? (

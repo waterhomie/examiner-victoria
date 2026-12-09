@@ -17,6 +17,7 @@ export const initialState = {
   // Home choices
   trainingMode: "practice",
   practiceType: "part1",
+  questionBankSeason: "",
   part1Topic: "",
   cueCardTitle: "",
   feedbackAdaptation: "standard",

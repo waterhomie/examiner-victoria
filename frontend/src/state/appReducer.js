@@ -39,6 +39,7 @@ export function appReducer(state = initialState, action) {
         ...SESSION_RESET,
         trainingMode: snapshot.trainingMode || state.trainingMode,
         practiceType: snapshot.practiceType || state.practiceType,
+        questionBankSeason: snapshot.session.question_bank_season || "may-aug",
         session: snapshot.session,
         turns: Array.isArray(snapshot.turns) ? snapshot.turns : [],
         report: snapshot.report || "",

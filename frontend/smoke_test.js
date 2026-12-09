@@ -78,8 +78,8 @@ const PRACTICE_FEEDBACK = {
 function assertProductMetadata() {
   const indexHtml = readFileSync("./index.html", "utf8");
   const manifest = JSON.parse(readFileSync("./public/manifest.webmanifest", "utf8"));
-  assert.match(indexHtml, /<title>Examiner Victoria<\/title>/);
-  assert.equal(manifest.name, "Examiner Victoria");
+  assert.match(indexHtml, /<title>Say It Again · IELTS Speaking Practice<\/title>/);
+  assert.equal(manifest.name, "Say It Again");
   assert.equal(STORAGE_KEY, "examiner-victoria-v4-state");
   // The V4 UI is English only; no Chinese UI copy except WeChat menu names.
   const app = readFileSync("./src/App.jsx", "utf8");
@@ -251,7 +251,7 @@ async function assertApiErrorMapping() {
   assert.equal(transcriptionRecovery(new Error("Clearly silent recording.")).kind, ERROR_KINDS.SILENT);
   assert.equal(transcriptionRecovery(new Error("Microphone permission denied")).kind, ERROR_KINDS.MIC);
   assert.equal(transcriptionRecovery(Object.assign(new Error("Audio transcription is temporarily unavailable"), { status: 502 })).retryAudio, true);
-  assert.equal(transcriptionRecovery(new Error("Victoria's server is not reachable")).kind, ERROR_KINDS.OFFLINE);
+  assert.equal(transcriptionRecovery(new Error("Clara's server is not reachable")).kind, ERROR_KINDS.OFFLINE);
   assert.equal(transcriptionRecovery(Object.assign(new Error("Too many requests"), { status: 429 })).retryAudio, false);
   assert.equal(friendlyError(new Error(INVALID_ANSWER_MESSAGE), "fallback"), INVALID_ANSWER_MESSAGE);
 

@@ -59,16 +59,17 @@ export function TypeSheet({ question, onSend, onClose }) {
 }
 
 export function EndSheet({ trainingMode, answerCount, totalQuestions, onConfirm, onClose }) {
+  const empty = answerCount === 0;
   const mock = trainingMode === "mock";
   return (
-    <Sheet title={mock ? "End the mock early?" : "Finish for today?"} onClose={onClose} testId="end-sheet">
+    <Sheet title={empty ? "Leave this session?" : mock ? "End the mock early?" : "Finish for today?"} onClose={onClose} testId="end-sheet">
       <div className="end-sheet-body">
-        <p className="hint">{mock
+        <p className="hint">{empty ? "You can go back and choose another topic." : mock
           ? `You've done ${answerCount} of ${totalQuestions} questions. A band score needs the full set — this attempt won't get one.`
           : `I'll write your recap from your ${answerCount} answer(s) so far.`}</p>
         <div className="end-sheet-actions">
           <button className="btn main" type="button" onClick={onConfirm} data-testid="end-confirm">
-            {mock ? "End without a score" : "End and see recap"}
+            {empty ? "Back to home" : mock ? "End without a score" : "End and see recap"}
           </button>
           <button className="btn ghost" type="button" onClick={onClose} data-testid="end-cancel">Keep going</button>
         </div>
@@ -86,7 +87,7 @@ export function SettingsSheet({ state, captionsOn, inSession, onChange, onClose,
       ) : (
         <div className="settings">
           <Toggle
-            label="Victoria's voice"
+            label="Clara's voice"
             hint="She reads each question out loud"
             checked={state.audioEnabled}
             onChange={(value) => onChange({ audioEnabled: value })}

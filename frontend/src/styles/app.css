@@ -103,6 +103,8 @@ ul, ol { padding: 0; list-style: none; }
 .chip-neutral { background: var(--ev-neutral-soft); color: var(--ev-neutral); }
 
 /* ---------- home ---------- */
+.home-brand { display: grid; gap: 2px; }
+.home-brand-caption { font-size: 12px; color: var(--ev-text-2); }
 .home-scroll { padding: 6px 18px 12px; display: flex; flex-direction: column; gap: 14px; }
 .home-title { font-size: 30px; line-height: 1.15; letter-spacing: -0.01em; font-weight: 400; }
 .resume-card, .bank-card {
@@ -115,6 +117,10 @@ ul, ol { padding: 0; list-style: none; }
 .resume-card b, .bank-card b { font-size: 14.5px; }
 .resume-card small, .bank-card small { font-size: 12.5px; color: var(--ev-text-2); }
 .resume-card .icon { color: var(--ev-indigo); }
+.bank-card select {
+  align-self: flex-start; max-width: 100%; background: transparent; font-size: 14.5px;
+  font-weight: 700; border: 0; cursor: pointer;
+}
 .bank-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ev-mint); flex: none; }
 
 .segmented { display: grid; grid-template-columns: 1fr 1fr; background: var(--ev-neutral-soft); border-radius: 13px; padding: 4px; }
@@ -146,6 +152,7 @@ ul, ol { padding: 0; list-style: none; }
   appearance: none; font-size: 13px; font-weight: 600; padding: 8px 12px; border-radius: 999px;
   background: var(--ev-indigo-soft); color: var(--ev-indigo); border: 0; max-width: 140px;
 }
+.cue-card-picker select { appearance: auto; max-width: none; cursor: pointer; }
 .memo {
   font-size: 13.5px; line-height: 1.5; padding: 12px 14px; border-radius: var(--ev-radius);
   background: var(--ev-amber-soft); color: #5C3A00;

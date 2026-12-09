@@ -73,7 +73,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     }));
   }, [dispatch]);
 
-  // Called from the "Call Victoria" tap, so the iOS audio unlock runs inside
+  // Called from the "Call Clara" tap, so the iOS audio unlock runs inside
   // the user gesture before any await.
   const startCall = useCallback(async () => {
     const current = stateRef.current;
@@ -85,6 +85,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     const practice = current.trainingMode === "practice";
     try {
       const data = await startSession({
+        question_bank_season: current.questionBankSeason || current.practiceOptions.default_season || undefined,
         ...DEFAULT_SETTINGS,
         voice_playback_enabled: current.audioEnabled,
         practice_mode: practice,
@@ -155,7 +156,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
       dispatch(answerFailed(
         {
           kind: offline ? ERROR_KINDS.OFFLINE : ERROR_KINDS.GENERIC,
-          message: friendlyError(err, "Victoria couldn't reply."),
+          message: friendlyError(err, "Clara couldn't reply."),
         },
         offline ? { answer: cleaned, source, duration } : null,
       ));

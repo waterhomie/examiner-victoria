@@ -72,9 +72,9 @@ export function ExamScreen({
   let status = "Your turn";
   if (recorder.recording) status = longTurn ? "Speaking" : "Listening";
   else if (recorder.transcribing) status = "Writing it down";
-  else if (sending) status = "Victoria is thinking";
+  else if (sending) status = "Clara is thinking";
   else if (preparing) status = `Prepare · ${formatClock(prepLeft)}`;
-  else if (speaking) status = "Victoria is speaking";
+  else if (speaking) status = "Clara is speaking";
 
   const pill = retake
     ? "Try 2 · Say it again"
