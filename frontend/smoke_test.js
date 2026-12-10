@@ -30,6 +30,7 @@ import { ERROR_KINDS, friendlyError, INVALID_ANSWER_MESSAGE, transcriptionRecove
 import { endSessionPlan } from "./src/utils/endSession.js";
 import { compareRetake, hasMarks, retakeHeadline, topFix, transcriptSegments, verdictChips } from "./src/utils/feedbackView.js";
 import { parseReport } from "./src/utils/reportView.js";
+import { buildSessionSnapshot, loadSavedSession, saveSessionSnapshot } from "./src/utils/sessionStorage.js";
 import { analyzeUserAgent, buildDiagnosticCopyText } from "./src/utils/runtimeDiagnostics.js";
 import { displayQuestion, parseCueCard, progressFor, progressReviewDisabled, reviewableTurnsForProgress, speakableText, stripMarkdown } from "./src/utils/sessionView.js";
 
@@ -133,6 +134,13 @@ function assertFeedbackView() {
     { op: "equal", text: "I" }, { op: "replace", text: "go", replacement: "went" }, { op: "equal", text: "there yesterday ." },
   ] });
   assert.deepEqual(diff.filter((s) => s.type !== "text").map((s) => `${s.type}:${s.text}`), ["del:go", "ins:went"]);
+  const formatted = transcriptSegments("A noodle.", { edits: [
+    { op: "insert", text: "It ’ s" }, { op: "equal", text: "a noodle" },
+    { op: "insert", text: ", but I don ’ t like it ." },
+  ] });
+  assert.equal(formatted.map((segment) => segment.text).join(""), "It’s a noodle, but I don’t like it.");
+  assert.deepEqual(formatted.filter((segment) => segment.type === "ins").map((segment) => segment.text),
+    ["It’s", ", but I don’t like it."]);
   // Retake compares locally and never invents improvements.
   const turn = { answer, duration: 4, feedback: PRACTICE_FEEDBACK };
   const better = compareRetake(turn, { text: "I really like pop music because it is fun.", duration: 6 });
@@ -224,10 +232,53 @@ function assertReducerFlow() {
   assert.equal(appReducer(restoredState, goHome()).session, null);
 }
 
+function assertRefreshRecovery() {
+  installWindow();
+  const values = new Map();
+  window.localStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  const reload = (state) => {
+    saveSessionSnapshot(STORAGE_KEY, buildSessionSnapshot(state));
+    return appReducer(initialState, restored(loadSavedSession(STORAGE_KEY)));
+  };
+  const started = appReducer(initialState, sessionStarted(session()));
+  const draftText = "A half-written answer";
+  const drafting = appReducer(started, patch({ draftText, sheet: "type" }));
+  const restoredDraft = reload(drafting);
+  assert.equal(restoredDraft.draftText, draftText);
+  assert.equal(restoredDraft.sheet, "type");
+  assert.equal(restoredDraft.pendingAnswer, null);
+
+  const sending = appReducer(drafting, answerSending({
+    question: "Do you like music?", phase: "part1", transcript: draftText, source: "text", duration: null,
+  }));
+  const interrupted = reload(sending);
+  assert.deepEqual(interrupted.pendingAnswer, { answer: draftText, source: "text", duration: null });
+  assert.equal(interrupted.error.kind, ERROR_KINDS.SUBMISSION_INTERRUPTED);
+  assert.equal(interrupted.session.part1_index, 1);
+
+  const turn = { id: "saved-review", answer: draftText, feedback: PRACTICE_FEEDBACK };
+  const saved = appReducer(sending, answerSucceeded({
+    session: session({ part1_index: 2 }), spoken_text: "When do you listen?",
+  }, turn));
+  const restoredReview = reload(saved);
+  assert.equal(restoredReview.screen, SCREENS.REVIEW, "saved feedback survives refresh during audio prefetch");
+  assert.equal(restoredReview.activeTurnId, turn.id);
+  assert.equal(restoredReview.turns[0].answer, draftText);
+  assert.equal(restoredReview.pendingAnswer, null);
+  assert.equal(restoredReview.draftText, "");
+  assert.equal(appReducer(restoredReview, nextQuestion()).screen, SCREENS.EXAM);
+}
+
 function assertEarlyEndPlans() {
   assert.equal(endSessionPlan("practice", session()).action, "home", "zero answers do not request a report");
-  assert.deepEqual(endSessionPlan("practice", session({ candidate_answers: [{ phase: "part1" }] })),
+  const answered = session({ candidate_answers: [{ phase: "part1" }] });
+  assert.deepEqual(endSessionPlan("practice", answered),
     { answerCount: 1, totalQuestions: 4, action: "recap" });
+  assert.equal(endSessionPlan("practice", answered, { withRecap: false }).action, "home");
   const mock = session({ practice_mode: false, practice_type: "full", part1_queue: ["q2", "q3", "q4"], part3_target_count: 4,
     candidate_answers: [{ phase: "identity" }, { phase: "part1" }] });
   assert.deepEqual(endSessionPlan("mock", mock), { answerCount: 1, totalQuestions: 10, action: "home" });
@@ -291,6 +342,7 @@ assertProgressReview();
 assertFeedbackView();
 assertReportParsing();
 assertReducerFlow();
+assertRefreshRecovery();
 assertEarlyEndPlans();
 assertBrowserGuards();
 

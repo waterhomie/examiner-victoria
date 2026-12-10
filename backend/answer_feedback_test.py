@@ -47,6 +47,17 @@ class AnswerFeedbackTests(unittest.TestCase):
         )
         self.assertEqual(rebuilt_target.replace(" .", "."), natural)
 
+    def test_edits_keep_curly_contractions_and_punctuation_together(self):
+        edits = build_edits("A noodle I do not like.", "It’s a noodle, but I don’t like it.")
+        added = " ".join(
+            edit.replacement if edit.op == "replace" else edit.text
+            for edit in edits if edit.op in {"replace", "insert"}
+        )
+        self.assertIn("It’s", added)
+        self.assertIn("don’t", added)
+        same = build_edits("It’s good, but I don’t eat it.", "It’s good, but I don’t eat it.")
+        self.assertEqual(same[0].text, "It’s good, but I don’t eat it.")
+
     def test_no_natural_version_means_no_edits(self):
         self.assertEqual(build_edits("Hello there.", None), [])
 

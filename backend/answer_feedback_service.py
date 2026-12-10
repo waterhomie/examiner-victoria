@@ -26,19 +26,17 @@ FILLER_WORDS = {"um", "umm", "uh", "uhh", "er", "erm", "hmm", "ah", "eh"}
 PACE_SLOW_WPM = 90
 PACE_FAST_WPM = 180
 MAX_EDIT_TOKENS = 600
-TOKEN_PATTERN = re.compile(r"[A-Za-z0-9']+|[^\sA-Za-z0-9']")
+TOKEN_PATTERN = re.compile(r"[^\W_]+(?:['’][^\W_]+)*|[^\s\w]|_")
 
 
-def tokenize(text: str) -> list[str]:
-    return TOKEN_PATTERN.findall(text or "")
+def normalize_token(token: re.Match[str]) -> str:
+    return token.group().lower().replace("’", "'")
 
 
-def normalize_token(token: str) -> str:
-    return token.lower().strip("'")
-
-
-def is_word(token: str) -> bool:
-    return bool(re.match(r"[A-Za-z0-9']", token))
+def token_span(text: str, tokens: list[re.Match[str]], start: int, end: int) -> str:
+    if start == end:
+        return ""
+    return text[tokens[start].start():tokens[end - 1].end()]
 
 
 def build_edits(answer: str, natural_version: str | None) -> list[AnswerEdit]:
@@ -50,8 +48,8 @@ def build_edits(answer: str, natural_version: str | None) -> list[AnswerEdit]:
     """
     if not natural_version:
         return []
-    source = tokenize(answer)
-    target = tokenize(natural_version)
+    source = list(TOKEN_PATTERN.finditer(answer))
+    target = list(TOKEN_PATTERN.finditer(natural_version))
     if not source or not target or len(source) + len(target) > MAX_EDIT_TOKENS:
         return []
     matcher = SequenceMatcher(
@@ -61,8 +59,8 @@ def build_edits(answer: str, natural_version: str | None) -> list[AnswerEdit]:
     )
     edits: list[AnswerEdit] = []
     for op, a0, a1, b0, b1 in matcher.get_opcodes():
-        before = " ".join(source[a0:a1])
-        after = " ".join(target[b0:b1])
+        before = token_span(answer, source, a0, a1)
+        after = token_span(natural_version, target, b0, b1)
         if op == "equal":
             # Keep the candidate's own spelling for unchanged words.
             edits.append(AnswerEdit(op="equal", text=before))

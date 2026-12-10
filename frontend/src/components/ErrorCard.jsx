@@ -37,6 +37,13 @@ export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPend
       { label: "Record again", main: true, onClick: onRecordAgain },
       playbackUrl ? { label: "Play it back", onClick: playBack } : { label: "Type instead", onClick: onType },
     ];
+  } else if (error.kind === ERROR_KINDS.SUBMISSION_INTERRUPTED) {
+    title = "Your answer is still here";
+    body = "The page refreshed before the answer was saved. You can send it again.";
+    actions = [
+      { label: "Send again", main: true, onClick: onRetryPending },
+      { label: "Discard", onClick: onDiscard },
+    ];
   } else if (error.kind === ERROR_KINDS.OFFLINE) {
     tone = "neutral";
     title = "You're offline";

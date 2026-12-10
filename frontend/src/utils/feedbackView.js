@@ -52,6 +52,12 @@ function fillerAware(text) {
   });
 }
 
+function cleanEditText(text) {
+  // Older saved edits added spaces between every token, including punctuation.
+  return text.replace(/\s+([,.!?;:])/g, "$1")
+    .replace(/(\p{L})\s+(['’])\s+(?=(?:t|s|m|d|re|ve|ll)\b)/giu, "$1$2");
+}
+
 // Returns a flat list of segments: text | filler | del | ins | quote | fix.
 export function transcriptSegments(answer, feedback) {
   const edits = feedback?.edits || [];
@@ -59,11 +65,12 @@ export function transcriptSegments(answer, feedback) {
     const segments = [];
     edits.forEach((edit, index) => {
       const spacer = index > 0 ? [{ type: "text", text: " " }] : [];
-      if (edit.op === "equal") segments.push(...spacer, ...fillerAware(edit.text));
-      if (edit.op === "delete") segments.push(...spacer, { type: "del", text: edit.text });
-      if (edit.op === "insert") segments.push(...spacer, { type: "ins", text: edit.text });
+      const text = cleanEditText(edit.text);
+      if (edit.op === "equal") segments.push(...spacer, ...fillerAware(text));
+      if (edit.op === "delete") segments.push(...spacer, { type: "del", text });
+      if (edit.op === "insert") segments.push(...spacer, { type: "ins", text });
       if (edit.op === "replace") {
-        segments.push(...spacer, { type: "del", text: edit.text }, { type: "text", text: " " }, { type: "ins", text: edit.replacement || "" });
+        segments.push(...spacer, { type: "del", text }, { type: "text", text: " " }, { type: "ins", text: cleanEditText(edit.replacement || "") });
       }
     });
     return tidyPunctuation(segments);
@@ -88,11 +95,11 @@ export function transcriptSegments(answer, feedback) {
 }
 
 function tidyPunctuation(segments) {
-  // difflib tokens put spaces before punctuation; remove them for display.
+  // Closing punctuation can start a new edit and should still hug the previous word.
   const out = [];
   segments.forEach((segment) => {
     const previous = out[out.length - 1];
-    if (segment.type === "text" && /^[,.!?;:]/.test(segment.text) && previous?.type === "text" && previous.text === " ") {
+    if (/^[,.!?;:]/.test(segment.text) && previous?.type === "text" && previous.text === " ") {
       out.pop();
     }
     out.push(segment);
