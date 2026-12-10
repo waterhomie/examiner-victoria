@@ -25,8 +25,7 @@ function Sheet({ title, onClose, children, testId }) {
   );
 }
 
-export function TypeSheet({ question, onSend, onClose }) {
-  const [text, setText] = useState("");
+export function TypeSheet({ question, text, onTextChange, onSend, onClose }) {
   const inputRef = useRef(null);
   useEffect(() => {
     inputRef.current?.focus();
@@ -42,7 +41,7 @@ export function TypeSheet({ question, onSend, onClose }) {
         <textarea
           ref={inputRef}
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => onTextChange(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) send(event);
           }}
@@ -61,16 +60,22 @@ export function TypeSheet({ question, onSend, onClose }) {
 export function EndSheet({ trainingMode, answerCount, totalQuestions, onConfirm, onClose }) {
   const empty = answerCount === 0;
   const mock = trainingMode === "mock";
+  const canSeeRecap = !empty && !mock;
   return (
     <Sheet title={empty ? "Leave this session?" : mock ? "End the mock early?" : "Finish for today?"} onClose={onClose} testId="end-sheet">
       <div className="end-sheet-body">
         <p className="hint">{empty ? "You can go back and choose another topic." : mock
           ? `You've done ${answerCount} of ${totalQuestions} questions. A band score needs the full set — this attempt won't get one.`
-          : `I'll write your recap from your ${answerCount} answer(s) so far.`}</p>
+          : "You can end now or get a recap of the answers you’ve submitted."}</p>
         <div className="end-sheet-actions">
-          <button className="btn main" type="button" onClick={onConfirm} data-testid="end-confirm">
+          <button className="btn main" type="button" onClick={() => onConfirm({ withRecap: canSeeRecap })} data-testid="end-confirm">
             {empty ? "Back to home" : mock ? "End without a score" : "End and see recap"}
           </button>
+          {canSeeRecap ? (
+            <button className="btn ghost" type="button" onClick={() => onConfirm({ withRecap: false })} data-testid="end-without-recap">
+              End without recap
+            </button>
+          ) : null}
           <button className="btn ghost" type="button" onClick={onClose} data-testid="end-cancel">Keep going</button>
         </div>
       </div>

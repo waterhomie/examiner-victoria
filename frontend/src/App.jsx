@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 import { DESKTOP_QUERY, MEMO_KEY, PART2_MAX_SECONDS, STORAGE_KEY } from "./config/appConfig.js";
 import { useAnswerRecording } from "./hooks/useAnswerRecording.js";
 import {
@@ -24,7 +24,8 @@ import { RetakeScreen } from "./components/screens/RetakeScreen.jsx";
 import { ReadOnlyReviewSheet, ReviewScreen } from "./components/screens/ReviewScreen.jsx";
 import { loadMemo } from "./utils/memo.js";
 import { getPageEnvironment } from "./utils/runtimeDiagnostics.js";
-import { clearSavedSession, loadSavedSession, saveSessionSnapshot } from "./utils/sessionStorage.js";
+import { ERROR_KINDS } from "./utils/errors.js";
+import { buildSessionSnapshot, clearSavedSession, loadSavedSession, saveSessionSnapshot } from "./utils/sessionStorage.js";
 import { displayQuestion, isSessionComplete, progressReviewDisabled, reviewableTurnsForProgress } from "./utils/sessionView.js";
 import { endSessionPlan } from "./utils/endSession.js";
 
@@ -36,7 +37,7 @@ export default function App() {
   const [reviewSelection, setReviewSelection] = useState(null);
   const [resume, setResume] = useState(() => {
     const saved = loadSavedSession(STORAGE_KEY);
-    return saved?.session && !isSessionComplete(saved.session) ? saved : null;
+    return saved?.session && (saved.reviewTurnId || !isSessionComplete(saved.session)) ? saved : null;
   });
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const online = useOnlineStatus();
@@ -94,21 +95,17 @@ export default function App() {
   }, []);
 
   // Keep a device-local snapshot so a refresh can resume the session.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!state.session) return;
-    saveSessionSnapshot(STORAGE_KEY, {
-      session: state.session,
-      turns: state.turns,
-      trainingMode: state.trainingMode,
-      practiceType: state.practiceType,
-      report: state.report,
-    });
-  }, [state.practiceType, state.report, state.session, state.trainingMode, state.turns]);
+    saveSessionSnapshot(STORAGE_KEY, buildSessionSnapshot(state));
+  }, [state.session, state.turns, state.trainingMode, state.practiceType, state.report, state.screen,
+    state.activeTurnId, state.marking, state.busy, state.pendingAnswer, state.draftText,
+    state.retake, state.sheet, state.nextSpeech]);
 
   // Offline: auto-retry the saved answer when the connection comes back.
   useEffect(() => {
     if (!online) return;
-    if (state.pendingAnswer && state.busy !== "sending") controller.retryPending();
+    if (state.pendingAnswer && state.busy !== "sending" && state.error?.kind !== ERROR_KINDS.SUBMISSION_INTERRUPTED) controller.retryPending();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
@@ -174,8 +171,8 @@ export default function App() {
     setResume(null);
   }, [controller]);
 
-  const confirmEnd = useCallback(() => {
-    if (controller.endSession() === "home") {
+  const confirmEnd = useCallback((options) => {
+    if (controller.endSession(options) === "home") {
       clearSavedSession(STORAGE_KEY);
       setResume(null);
     }
@@ -323,7 +320,13 @@ export default function App() {
       ) : null}
 
       {state.sheet === "type" ? (
-        <TypeSheet question={retakeTurn && !state.retake?.text ? retakeTurn.question : displayQuestion(state.session)} onSend={sendTyped} onClose={closeSheet} />
+        <TypeSheet
+          question={retakeTurn && !state.retake?.text ? retakeTurn.question : displayQuestion(state.session)}
+          text={state.draftText}
+          onTextChange={(draftText) => dispatch(patch({ draftText }))}
+          onSend={sendTyped}
+          onClose={closeSheet}
+        />
       ) : null}
       {state.sheet === "settings" ? (
         <SettingsSheet

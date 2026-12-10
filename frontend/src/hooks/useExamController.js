@@ -171,7 +171,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
   }, [submitAnswer]);
 
   const discardPending = useCallback(() => {
-    dispatch(patch({ pendingAnswer: null, error: null, marking: null, screen: SCREENS.EXAM }));
+    dispatch(patch({ pendingAnswer: null, draftText: "", error: null, marking: null, screen: SCREENS.EXAM }));
   }, [dispatch]);
 
   const goNext = useCallback(() => {
@@ -204,7 +204,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
   }, [dispatch]);
 
   const cancelRetake = useCallback(() => {
-    dispatch(patch({ retake: null, screen: SCREENS.REVIEW }));
+    dispatch(patch({ retake: null, draftText: "", screen: SCREENS.REVIEW }));
   }, [dispatch]);
 
   async function requestReportFor(session, returnScreen = null) {
@@ -237,10 +237,10 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     dispatch(goHome());
   }, [dispatch, stopSessionMedia]);
 
-  const endSession = useCallback(() => {
+  const endSession = useCallback((options) => {
     const current = stateRef.current;
     if (current.busy === "sending" || current.busy === "marking" || current.busy === "report" || current.marking) return null;
-    const plan = endSessionPlan(current.trainingMode, current.session);
+    const plan = endSessionPlan(current.trainingMode, current.session, options);
     stopSessionMedia();
     dispatch(patch({ sheet: "", error: null }));
     if (plan.action === "recap") void requestReportFor(current.session, current.screen);

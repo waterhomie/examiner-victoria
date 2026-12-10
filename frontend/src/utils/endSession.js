@@ -1,6 +1,6 @@
 // Decide what an early end does from the current mode and submitted answers.
 // The identity introduction is not an IELTS question.
-export function endSessionPlan(trainingMode, session) {
+export function endSessionPlan(trainingMode, session, { withRecap = true } = {}) {
   const answerCount = (session?.candidate_answers || []).filter((answer) => answer.phase !== "identity").length;
   const followUps = session?.part1_queue?.length || session?.part1_secondary_questions?.length || 3;
   const part1 = trainingMode === "mock" ? 1 + followUps : session?.part1_queue?.length || 4;
@@ -10,6 +10,6 @@ export function endSessionPlan(trainingMode, session) {
   return {
     answerCount,
     totalQuestions: Math.max(answerCount, expected),
-    action: trainingMode === "practice" && answerCount > 0 ? "recap" : "home",
+    action: withRecap && trainingMode === "practice" && answerCount > 0 ? "recap" : "home",
   };
 }

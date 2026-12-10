@@ -40,6 +40,7 @@ export const initialState = {
   // Marking screen: transcript first, marks added when the answer returns.
   marking: null, // { question, phase, transcript, source, duration, step }
   retake: null, // { turnId, text, duration }
+  draftText: "",
   pendingAnswer: null, // offline: { answer, source, duration }
   nextSpeech: "",
 

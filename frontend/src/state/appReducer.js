@@ -1,4 +1,5 @@
 import { PART2_PREP_SECONDS, SAVED_TURNS_LIMIT } from "../config/appConfig.js";
+import { ERROR_KINDS } from "../utils/errors.js";
 import { isSessionComplete } from "../utils/sessionView.js";
 import { ACTIONS } from "./actions.js";
 import { initialState, SCREENS } from "./initialState.js";
@@ -10,6 +11,7 @@ const SESSION_RESET = {
   marking: null,
   retake: null,
   pendingAnswer: null,
+  draftText: "",
   nextSpeech: "",
   report: "",
   reportStatus: "idle",
@@ -33,7 +35,11 @@ export function appReducer(state = initialState, action) {
     case ACTIONS.RESTORED: {
       const snapshot = action.snapshot || {};
       if (!snapshot.session) return state;
-      const screen = isSessionComplete(snapshot.session) ? SCREENS.RECAP : SCREENS.EXAM;
+      const turns = Array.isArray(snapshot.turns) ? snapshot.turns : [];
+      const review = turns.find((turn) => turn.id === snapshot.reviewTurnId && turn.feedback?.coaching);
+      const pendingAnswer = snapshot.pendingAnswer?.answer ? snapshot.pendingAnswer : null;
+      const draftText = typeof snapshot.draftText === "string" ? snapshot.draftText : "";
+      const screen = review ? SCREENS.REVIEW : isSessionComplete(snapshot.session) ? SCREENS.RECAP : SCREENS.EXAM;
       return {
         ...state,
         ...SESSION_RESET,
@@ -41,7 +47,13 @@ export function appReducer(state = initialState, action) {
         practiceType: snapshot.practiceType || state.practiceType,
         questionBankSeason: snapshot.session.question_bank_season || "may-aug",
         session: snapshot.session,
-        turns: Array.isArray(snapshot.turns) ? snapshot.turns : [],
+        turns,
+        activeTurnId: review?.id || null,
+        nextSpeech: snapshot.nextSpeech || "",
+        draftText,
+        pendingAnswer,
+        error: pendingAnswer ? { kind: ERROR_KINDS.SUBMISSION_INTERRUPTED } : null,
+        sheet: !pendingAnswer && screen === SCREENS.EXAM && snapshot.draftOpen && draftText ? "type" : "",
         report: snapshot.report || "",
         reportStatus: snapshot.report ? "ready" : "idle",
         screen,
@@ -92,6 +104,7 @@ export function appReducer(state = initialState, action) {
         busy: "",
         session: data.session,
         turns,
+        draftText: "",
         activeTurnId: turn.id,
         nextSpeech: data.spoken_text || "",
         marking: coaching ? { ...state.marking, step: "audio" } : null,
@@ -126,7 +139,7 @@ export function appReducer(state = initialState, action) {
       };
 
     case ACTIONS.RETAKE_STARTED:
-      return { ...state, retake: { turnId: action.turnId, text: "", duration: null }, screen: SCREENS.EXAM, error: null };
+      return { ...state, draftText: "", retake: { turnId: action.turnId, text: "", duration: null }, screen: SCREENS.EXAM, error: null };
 
     case ACTIONS.RETAKE_DONE: {
       const turns = state.turns.map((turn) => (turn.id === action.turnId
@@ -135,6 +148,7 @@ export function appReducer(state = initialState, action) {
       return {
         ...state,
         turns,
+        draftText: "",
         retake: { turnId: action.turnId, text: action.text, duration: action.duration },
         screen: SCREENS.RETAKE,
       };

@@ -10,6 +10,7 @@ export const ERROR_KINDS = {
   SILENT: "silent",
   VOICE: "voice",
   OFFLINE: "offline",
+  SUBMISSION_INTERRUPTED: "submission_interrupted",
   GENERIC: "generic",
 };
 
