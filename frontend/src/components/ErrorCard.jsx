@@ -1,10 +1,10 @@
 import { useRef } from "react";
 import { ERROR_KINDS } from "../utils/errors.js";
-import { Icon } from "./ui.jsx";
+import { Icon, Modal } from "./ui.jsx";
 
 // The four V2.2 error cards (+ a generic one). Each has one main action and
 // one way out; none of them lose the learner's answer.
-export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPending, onRetryAudio, onRecordAgain, onType, onRetryPending, onDiscard, onDismiss }) {
+export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPending, onRetryReport, onRetryAudio, onRecordAgain, onType, onRetryPending, onDiscard, onDismiss }) {
   const audioRef = useRef(null);
   if (!error) return null;
 
@@ -20,7 +20,14 @@ export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPend
   let body = error.message;
   let actions = [];
 
-  if (error.kind === ERROR_KINDS.MIC) {
+  if (error.kind === ERROR_KINDS.REPORT) {
+    title = "Couldn't make your recap";
+    body = "Your answers are saved. Try the recap again or return to your session.";
+    actions = [
+      { label: "Retry recap", main: true, onClick: onRetryReport },
+      { label: "Back to session", onClick: onDismiss },
+    ];
+  } else if (error.kind === ERROR_KINDS.MIC) {
     title = "Microphone access needed";
     body = isWeChat
       ? null
@@ -44,12 +51,16 @@ export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPend
       { label: "Send again", main: true, onClick: onRetryPending },
       { label: "Discard", onClick: onDiscard },
     ];
-  } else if (error.kind === ERROR_KINDS.OFFLINE) {
+  } else if ([ERROR_KINDS.OFFLINE, ERROR_KINDS.TIMEOUT, ERROR_KINDS.CONNECTION].includes(error.kind)) {
     tone = "neutral";
-    title = "You're offline";
-    body = hasPending || canRetryAudio
-      ? "Your answer is saved on this device. We'll send it when you're back online."
-      : "Check your connection, then try again.";
+    const offline = error.kind === ERROR_KINDS.OFFLINE;
+    title = offline ? "You're offline" : error.kind === ERROR_KINDS.TIMEOUT ? "The request timed out" : "Can't reach Clara";
+    if (hasPending) {
+      body = offline ? "Your answer is saved. We'll retry when you're back online."
+        : "Your answer is saved. You can send it again.";
+    } else if (canRetryAudio) {
+      body = "Your recording is still here. Try sending it again.";
+    }
     actions = hasPending
       ? [{ label: "Retry now", main: true, onClick: onRetryPending }, { label: "Discard", onClick: onDiscard }]
       : canRetryAudio
@@ -62,8 +73,8 @@ export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPend
   }
 
   return (
-    <div className="overlay" role="presentation">
-      <section className={`error-card tone-${tone}`} role="alertdialog" aria-labelledby="error-title" data-testid={`error-${error.kind || "generic"}`}>
+    <Modal role="alertdialog" labelledBy="error-title">
+      <section className={`error-card tone-${tone}`} data-testid={`error-${error.kind || "generic"}`}>
         <span className="error-icon" aria-hidden="true">
           <Icon name={error.kind === ERROR_KINDS.OFFLINE ? "offline" : error.kind === ERROR_KINDS.MIC ? "mic" : "close"} size={20} />
         </span>
@@ -84,7 +95,7 @@ export function ErrorCard({ error, isWeChat, playbackUrl, canRetryAudio, hasPend
           ))}
         </div>
       </section>
-    </div>
+    </Modal>
   );
 }
 

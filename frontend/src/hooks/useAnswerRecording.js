@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sendTelemetryEvent, transcribeAudio } from "../api.js";
 import { createBrowserSpeechTranscriber } from "../browserSpeechTranscriber.js";
 import { createAnswerRecorder, WavRecorder } from "../recorder.js";
@@ -33,239 +33,199 @@ export function shouldTrustBrowserTranscript(text, duration) {
   return true;
 }
 
-async function startPreferredRecorder() {
-  const recorder = createAnswerRecorder({ targetSampleRate: 16000 });
+async function startPreferredRecorder(attempt) {
+  const signal = attempt.controller.signal;
+  attempt.recorder = createAnswerRecorder({ targetSampleRate: 16000 });
   try {
-    await recorder.start();
-    return recorder;
+    await attempt.recorder.start(signal);
   } catch (error) {
-    recorder.cleanup?.();
-    if (recorder.kind !== "media" || !String(error?.message || "").includes("compressed audio")) {
+    attempt.recorder.cleanup();
+    if (signal.aborted || attempt.recorder.kind !== "media" || !String(error?.message || "").includes("compressed audio")) {
       throw error;
     }
-    const wavRecorder = new WavRecorder({ targetSampleRate: 16000 });
-    await wavRecorder.start();
+    attempt.recorder = new WavRecorder({ targetSampleRate: 16000 });
+    await attempt.recorder.start(signal);
     recordTranscriptionDiagnostic({ stage: "recorder-fallback", from: "media", to: "wav", reason: error.message });
-    return wavRecorder;
   }
 }
 
-export function useAnswerRecording({ onTranscribed, onError, maxSeconds = 0, enabled = true }) {
-  const [recording, setRecording] = useState(false);
-  const [transcribing, setTranscribing] = useState(false);
+async function serverTranscribe(result, source, signal) {
+  const started = Date.now();
+  const transcription = await transcribeAudio(result.blob, signal);
+  if (signal.aborted) return "";
+  const text = (transcription.text || "").trim();
+  if (!text) throw new Error("No clear speech was detected.");
+  recordTranscriptionDiagnostic({
+    stage: "transcription-completed", source, serverTotalMs: Date.now() - started,
+    stt_duration_ms: transcription.stt_duration_ms || transcription.elapsed_ms || null,
+    recorderType: result.recorderType || "unknown", blobSize: result.blob.size, duration: result.duration,
+  });
+  return text;
+}
+
+export function useAnswerRecording({ session, retakeTurnId, onTranscribed, onError, maxSeconds = 0 }) {
+  const [phase, setPhase] = useState("idle");
   const [elapsed, setElapsed] = useState(0);
   const [liveCaption, setLiveCaption] = useState("");
   const [canRetry, setCanRetry] = useState(false);
   const [lastRecordingUrl, setLastRecordingUrl] = useState("");
-  const recorderRef = useRef(null);
-  const browserSpeechRef = useRef(null);
-  const lastRecordingRef = useRef(null);
+  const active = useRef(null);
+  const playbackUrl = useRef("");
   const startedAtRef = useRef(0);
-  const stoppingRef = useRef(false);
-  const onTranscribedRef = useRef(onTranscribed);
-  const onErrorRef = useRef(onError);
-
-  useEffect(() => {
-    onTranscribedRef.current = onTranscribed;
-    onErrorRef.current = onError;
-  }, [onError, onTranscribed]);
-
+  const recording = phase === "recording";
   useRecordingTimer(recording, startedAtRef, setElapsed);
 
-  const revokePlayback = useCallback(() => {
-    setLastRecordingUrl((url) => {
-      if (url) URL.revokeObjectURL(url);
-      return "";
-    });
-  }, []);
-
-  const cleanupRecording = useCallback(() => {
-    browserSpeechRef.current?.cancel?.();
-    browserSpeechRef.current = null;
-    recorderRef.current?.cleanup?.();
-    recorderRef.current = null;
+  const discard = useCallback(() => {
+    const attempt = active.current;
+    active.current = null;
+    if (attempt) {
+      attempt.controller.abort();
+      attempt.speech?.cancel();
+      attempt.recorder?.cleanup();
+    }
+    if (playbackUrl.current) URL.revokeObjectURL(playbackUrl.current);
+    playbackUrl.current = "";
   }, []);
 
   const resetRecording = useCallback(() => {
-    cleanupRecording();
-    lastRecordingRef.current = null;
-    stoppingRef.current = false;
+    discard();
+    setLastRecordingUrl("");
     setCanRetry(false);
-    setRecording(false);
-    setTranscribing(false);
+    setPhase("idle");
     setElapsed(0);
     setLiveCaption("");
-    revokePlayback();
-  }, [cleanupRecording, revokePlayback]);
+  }, [discard]);
 
-  const cancelRecording = useCallback(() => {
-    cleanupRecording();
-    setRecording(false);
-    setElapsed(0);
-    setLiveCaption("");
-  }, [cleanupRecording]);
+  // Each submitted question gets a new session object. A retake has its own owner.
+  useLayoutEffect(() => {
+    resetRecording();
+    return discard;
+  }, [session, retakeTurnId, discard, resetRecording]);
+  usePagehideCleanup(resetRecording);
 
-  useEffect(() => cleanupRecording, [cleanupRecording]);
-  usePagehideCleanup(cleanupRecording);
-
-  const fail = useCallback((err, stage) => {
-    recordTranscriptionDiagnostic({ stage: "transcription-failed", source: stage, error: String(err?.message || err) });
-    const recovery = transcriptionRecovery(err);
-    const retry = Boolean(lastRecordingRef.current?.blob) && recovery.retryAudio;
+  const fail = (attempt, error, stage) => {
+    if (attempt.controller.signal.aborted) return;
+    attempt.speech?.cancel();
+    attempt.recorder?.cleanup();
+    attempt.phase = "idle";
+    setPhase("idle");
+    recordTranscriptionDiagnostic({ stage: "transcription-failed", source: stage, error: String(error?.message || error) });
+    const recovery = transcriptionRecovery(error);
+    const retry = Boolean(attempt.result?.blob && recovery.retryAudio);
     setCanRetry(retry);
-    setTranscribing(false);
-    onErrorRef.current?.({ ...recovery, canRetry: retry });
-  }, []);
+    onError({ ...recovery, canRetry: retry });
+  };
 
-  const finish = useCallback(async (text, result, source) => {
-    setTranscribing(false);
-    setCanRetry(false);
-    await onTranscribedRef.current?.(text, result.duration, { source });
-  }, []);
-
-  const serverTranscribe = useCallback(async (result, stage) => {
-    const startedAt = Date.now();
-    const transcription = await transcribeAudio(result.blob);
-    const text = (transcription.text || "").trim();
-    if (!text) throw new Error("No clear speech was detected.");
-    recordTranscriptionDiagnostic({
-      stage: "transcription-completed",
-      source: stage,
-      serverTotalMs: Date.now() - startedAt,
-      stt_duration_ms: transcription.stt_duration_ms || transcription.elapsed_ms || null,
-      recorderType: result.recorderType || "unknown",
-      blobSize: result.blob.size,
-      duration: result.duration,
-    });
-    return text;
-  }, []);
-
-  const start = useCallback(async () => {
-    if (!enabled || recording || transcribing) return false;
+  async function start() {
+    if (!session || (active.current && active.current.phase !== "idle")) return false;
+    resetRecording();
+    const attempt = { controller: new AbortController(), phase: "starting", deliver: onTranscribed };
+    const { signal } = attempt.controller;
+    active.current = attempt;
+    setPhase("starting");
     try {
-      cleanupRecording();
-      revokePlayback();
-      setLiveCaption("");
-      recorderRef.current = await startPreferredRecorder();
-      const browserSpeech = createBrowserSpeechTranscriber({ language: "en-US", onUpdate: setLiveCaption });
-      let browserSpeechStatus = browserSpeech ? "available" : "unsupported";
-      if (browserSpeech) {
+      await startPreferredRecorder(attempt);
+      if (signal.aborted) {
+        attempt.recorder.cleanup();
+        return false;
+      }
+      attempt.speech = createBrowserSpeechTranscriber({
+        language: "en-US", onUpdate: (text) => { if (!signal.aborted) setLiveCaption(text); },
+      });
+      let speechStatus = "unsupported";
+      if (attempt.speech) {
         try {
-          await browserSpeech.start();
-          browserSpeechRef.current = browserSpeech;
-          browserSpeechStatus = "started";
-        } catch (_) {
-          browserSpeech.cancel?.();
-          browserSpeechRef.current = null;
-          browserSpeechStatus = "start-failed";
+          await attempt.speech.start();
+          speechStatus = "started";
+        } catch {
+          attempt.speech.cancel();
+          attempt.speech = null;
+          speechStatus = "start-failed";
         }
       }
+      if (signal.aborted) return false;
       startedAtRef.current = Date.now();
-      stoppingRef.current = false;
-      setElapsed(0);
-      setRecording(true);
-      setCanRetry(false);
-      lastRecordingRef.current = null;
-      recordTranscriptionDiagnostic({
-        stage: "recording-started",
-        recorderType: recorderRef.current?.kind || "unknown",
-        browserSpeech: browserSpeechStatus,
-      });
+      attempt.phase = "recording";
+      setPhase("recording");
+      recordTranscriptionDiagnostic({ stage: "recording-started", recorderType: attempt.recorder.kind, browserSpeech: speechStatus });
       return true;
-    } catch (err) {
-      cleanupRecording();
-      fail(err, "start");
+    } catch (error) {
+      fail(attempt, error, "start");
       return false;
     }
-  }, [cleanupRecording, enabled, fail, recording, revokePlayback, transcribing]);
+  }
 
-  const stop = useCallback(async () => {
-    if (!recording || stoppingRef.current || !recorderRef.current) return;
-    stoppingRef.current = true;
-    setRecording(false);
-    setTranscribing(true);
+  async function deliver(attempt, text) {
+    if (attempt.controller.signal.aborted) return;
+    attempt.phase = "idle";
+    setPhase("idle");
+    setCanRetry(false);
+    await attempt.deliver(text, attempt.result.duration);
+  }
+
+  async function stop() {
+    const attempt = active.current;
+    if (attempt?.phase === "starting") {
+      resetRecording();
+      return;
+    }
+    if (attempt?.phase !== "recording") return;
+    const { signal } = attempt.controller;
+    attempt.phase = "transcribing";
+    setPhase("transcribing");
     const startedAt = Date.now();
     try {
-      const browserSpeech = browserSpeechRef.current;
-      browserSpeechRef.current = null;
-      const browserTranscriptPromise = browserSpeech ? browserSpeech.stop({ graceMs: 900 }) : Promise.resolve("");
-      const result = await recorderRef.current.stop();
-      recorderRef.current = null;
+      const [result, browserText] = await Promise.all([
+        attempt.recorder.stop(), attempt.speech?.stop({ graceMs: 900 }),
+      ]);
+      if (signal.aborted) return;
       setElapsed(0);
-      if (!result) {
-        setTranscribing(false);
-        return;
-      }
-      if (!result.blob || result.blob.size < 1024 || !Number.isFinite(result.duration)) {
+      if (!result?.blob || result.blob.size < 1024 || !Number.isFinite(result.duration)) {
         throw new Error("Recording is too short.");
       }
-      lastRecordingRef.current = result;
-      setLastRecordingUrl(URL.createObjectURL(result.blob));
-      const fastText = (await browserTranscriptPromise).trim();
-      if (await recordingIsClearlySilent(result.blob)) {
+      attempt.result = result;
+      playbackUrl.current = URL.createObjectURL(result.blob);
+      setLastRecordingUrl(playbackUrl.current);
+      const silent = await recordingIsClearlySilent(result.blob);
+      if (signal.aborted) return;
+      if (silent) {
         recordTranscriptionDiagnostic({ stage: "recording-clearly-silent", duration: result.duration });
         throw new Error("Clearly silent recording.");
       }
-      if (fastText && shouldTrustBrowserTranscript(fastText, result.duration)) {
+      const fastText = (browserText || "").trim();
+      if (shouldTrustBrowserTranscript(fastText, result.duration)) {
         recordTranscriptionDiagnostic({
-          stage: "transcription-completed",
-          source: "browser",
-          stt_duration_ms: Date.now() - startedAt,
-          duration: result.duration,
+          stage: "transcription-completed", source: "browser", stt_duration_ms: Date.now() - startedAt,
+          recorderType: result.recorderType || "unknown", blobSize: result.blob.size, duration: result.duration,
         });
-        await finish(fastText, result, "browser");
-        return;
-      }
-      if (fastText) {
-        recordTranscriptionDiagnostic({
-          stage: "browser-transcript-rejected",
-          browserWords: countTranscriptWords(fastText),
-          duration: result.duration,
+        await deliver(attempt, fastText);
+      } else {
+        if (fastText) recordTranscriptionDiagnostic({
+          stage: "browser-transcript-rejected", browserWords: countTranscriptWords(fastText), duration: result.duration,
         });
+        await deliver(attempt, await serverTranscribe(result, "server", signal));
       }
-      const text = await serverTranscribe(result, "server");
-      await finish(text, result, "server");
-    } catch (err) {
-      cleanupRecording();
-      setElapsed(0);
-      fail(err, "server");
-    } finally {
-      stoppingRef.current = false;
+    } catch (error) {
+      fail(attempt, error, "server");
     }
-  }, [cleanupRecording, fail, finish, recording, serverTranscribe]);
+  }
 
-  const toggle = useCallback(() => (recording ? stop() : start()), [recording, start, stop]);
-
-  const retryLast = useCallback(async () => {
-    const result = lastRecordingRef.current;
-    if (!result?.blob || transcribing) return;
-    setTranscribing(true);
+  async function retryLast() {
+    const attempt = active.current;
+    if (!attempt?.result || attempt.phase !== "idle") return;
+    attempt.phase = "transcribing";
+    setPhase("transcribing");
     try {
-      const text = await serverTranscribe(result, "server-retry");
-      await finish(text, result, "server");
-    } catch (err) {
-      fail(err, "server-retry");
+      await deliver(attempt, await serverTranscribe(attempt.result, "server-retry", attempt.controller.signal));
+    } catch (error) {
+      fail(attempt, error, "server-retry");
     }
-  }, [fail, finish, serverTranscribe, transcribing]);
+  }
 
-  // Part 2: the examiner stops you at two minutes.
   useEffect(() => {
     if (recording && maxSeconds > 0 && elapsed >= maxSeconds) void stop();
-  }, [elapsed, maxSeconds, recording, stop]);
+  });
 
-  return {
-    cancelRecording,
-    canRetry,
-    cleanupRecording,
-    elapsed,
-    lastRecordingUrl,
-    liveCaption,
-    recording,
-    resetRecording,
-    retryLast,
-    start,
-    stop,
-    toggle,
-    transcribing,
-  };
+  return { canRetry, elapsed, lastRecordingUrl, liveCaption, recording, resetRecording,
+    starting: phase === "starting", transcribing: phase === "transcribing", start, stop, retryLast };
 }

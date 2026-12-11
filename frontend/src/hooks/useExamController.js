@@ -13,7 +13,6 @@ import {
   answerSending,
   answerSucceeded,
   goHome,
-  markingStep,
   nextQuestion,
   patch,
   reportFailed,
@@ -28,13 +27,11 @@ import {
 import { SCREENS } from "../state/initialState.js";
 import { buildPracticeRecordText, buildTranscriptText, downloadTextFile } from "../utils/downloads.js";
 import { endSessionPlan } from "../utils/endSession.js";
-import { ERROR_KINDS, friendlyError, isNetworkError } from "../utils/errors.js";
+import { ERROR_KINDS, friendlyError, connectionErrorKind } from "../utils/errors.js";
 import { safeDateStamp } from "../utils/format.js";
 import { saveMemo } from "../utils/memo.js";
 import { parseReport } from "../utils/reportView.js";
 import { displayQuestion, fitForSpeech, isSessionComplete, speakableText } from "../utils/sessionView.js";
-
-const READY_HOLD_MS = 700;
 
 function lastAssistantText(session) {
   const messages = session?.messages || [];
@@ -65,13 +62,28 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     void playSpeech(clean, sessionId || stateRef.current.session?.session_id, playOptions);
   }, [playSpeech]);
 
-  const loadBackendStatus = useCallback(async () => {
-    const [health, options] = await Promise.allSettled([healthCheck(), fetchPracticeOptions()]);
-    dispatch(patch({
-      ...(health.status === "fulfilled" ? { health: health.value } : { health: { status: "unreachable" } }),
-      ...(options.status === "fulfilled" ? { practiceOptions: { ...stateRef.current.practiceOptions, ...options.value } } : {}),
-    }));
+  const bankLoading = useRef(false);
+  const loadQuestionBank = useCallback(async () => {
+    if (bankLoading.current) return;
+    bankLoading.current = true;
+    dispatch(patch({ bankStatus: "loading" }));
+    try {
+      const practiceOptions = await fetchPracticeOptions();
+      dispatch(patch({ practiceOptions, bankStatus: "ready" }));
+    } catch {
+      dispatch(patch({ bankStatus: "failed" }));
+    } finally {
+      bankLoading.current = false;
+    }
   }, [dispatch]);
+
+  const loadBackendStatus = useCallback(() => {
+    void healthCheck().then(
+      (health) => dispatch(patch({ health })),
+      () => dispatch(patch({ health: { status: "unreachable" } })),
+    );
+    void loadQuestionBank();
+  }, [dispatch, loadQuestionBank]);
 
   // Called from the "Call Clara" tap, so the iOS audio unlock runs inside
   // the user gesture before any await.
@@ -101,7 +113,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
       speak(spoken, { sessionId: data.session.session_id });
     } catch (err) {
       dispatch(sessionFailed({
-        kind: isNetworkError(err) ? ERROR_KINDS.OFFLINE : ERROR_KINDS.GENERIC,
+        kind: connectionErrorKind(err) || ERROR_KINDS.GENERIC,
         message: friendlyError(err, "We couldn't start the call."),
       }));
     }
@@ -141,10 +153,8 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
       const complete = isSessionComplete(data.session);
       if (coaching) {
         if (!complete && stateRef.current.audioEnabled) {
-          await prefetchSpeech(fitForSpeech(speakableText(data.spoken_text)), data.session?.session_id);
+          void prefetchSpeech(fitForSpeech(speakableText(data.spoken_text)), data.session?.session_id);
         }
-        dispatch(markingStep("ready"));
-        window.setTimeout(() => dispatch(markingStep("done")), READY_HOLD_MS);
       } else if (complete) {
         void requestReportFor(data.session);
       } else {
@@ -152,13 +162,13 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
       }
     } catch (err) {
       sendTelemetryEvent("answer-error", { source, phase: session.phase, message: String(err?.message || err) });
-      const offline = isNetworkError(err);
+      const connectionIssue = connectionErrorKind(err);
       dispatch(answerFailed(
         {
-          kind: offline ? ERROR_KINDS.OFFLINE : ERROR_KINDS.GENERIC,
+          kind: connectionIssue || ERROR_KINDS.GENERIC,
           message: friendlyError(err, "Clara couldn't reply."),
         },
-        offline ? { answer: cleaned, source, duration } : null,
+        connectionIssue ? { answer: cleaned, source, duration } : null,
       ));
     }
     // requestReportFor is defined below and stable.
@@ -198,14 +208,15 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     dispatch(retakeStarted(turnId));
   }, [dispatch, stopCurrentAudio]);
 
-  const finishRetake = useCallback((text, duration) => {
+  const finishRetake = useCallback((text, duration, source) => {
     const retake = stateRef.current.retake;
-    if (retake) dispatch(retakeDone(retake.turnId, text, duration));
+    if (retake) dispatch(retakeDone(retake.turnId, text, duration, source));
   }, [dispatch]);
 
   const cancelRetake = useCallback(() => {
+    recordingReset?.();
     dispatch(patch({ retake: null, draftText: "", screen: SCREENS.REVIEW }));
-  }, [dispatch]);
+  }, [dispatch, recordingReset]);
 
   async function requestReportFor(session, returnScreen = null) {
     if (!session) return;
@@ -218,13 +229,11 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
       if (parsed.oneThing) saveMemo(MEMO_KEY, parsed.oneThing);
     } catch (err) {
       dispatch(reportFailed({
-        kind: isNetworkError(err) ? ERROR_KINDS.OFFLINE : ERROR_KINDS.GENERIC,
+        kind: ERROR_KINDS.REPORT,
         message: friendlyError(err, "We couldn't make your recap."),
       }, returnScreen));
     }
   }
-
-  const requestReport = useCallback(() => requestReportFor(stateRef.current.session), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const stopSessionMedia = useCallback(() => {
     stopCurrentAudio();
@@ -272,8 +281,9 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     goNext,
     listen,
     loadBackendStatus,
+    loadQuestionBank,
     replayQuestion,
-    requestReport,
+    requestReportFor,
     resetSession,
     retryPending,
     startCall,

@@ -18,6 +18,7 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
   const audioUnlockedRef = useRef(false);
   const unlockPromiseRef = useRef(null);
   const speechBlobCacheRef = useRef(new Map());
+  const pendingBlobsRef = useRef(new Map());
   const pendingSpeechUrlRef = useRef("");
 
   const getAudioElement = useCallback(() => {
@@ -105,7 +106,7 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
     audioUnlockedRef.current = true;
   }, [getAudioElement, onErrorChange]);
 
-  const getSpeechBlob = useCallback(async (text, sessionId = "") => {
+  const fetchSpeechBlob = useCallback(async (text, sessionId) => {
     const key = speechCacheKey(text);
     const cache = speechBlobCacheRef.current;
     if (key && cache.has(key)) {
@@ -146,6 +147,16 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
     }
     return blob;
   }, []);
+
+  const getSpeechBlob = useCallback((text, sessionId) => {
+    // Next and Replay can arrive while the review is warming the same audio.
+    const key = speechCacheKey(text);
+    const pending = pendingBlobsRef.current;
+    if (!pending.has(key)) {
+      pending.set(key, fetchSpeechBlob(text, sessionId).finally(() => pending.delete(key)));
+    }
+    return pending.get(key);
+  }, [fetchSpeechBlob]);
 
   const playSpeech = useCallback(
     async (text, sessionId = "", options = {}) => {
@@ -198,8 +209,7 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
     [audioEnabled, clearPendingSpeech, getSpeechBlob, onErrorChange, playAudioUrl, stopCurrentAudio, unlockAudio],
   );
 
-  // V4: warm the cache while the marking screen is shown, so "Next" plays at
-  // once. Uses the same TTS request that playSpeech would make later.
+  // Warm the next question in the background. Playback shares any pending request.
   const prefetchSpeech = useCallback(async (text, sessionId = "") => {
     if (!audioEnabled || !text) return false;
     try {

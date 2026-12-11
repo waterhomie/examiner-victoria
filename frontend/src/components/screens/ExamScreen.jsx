@@ -1,7 +1,8 @@
+import { useLayoutEffect } from "react";
 import { browserSpeechTranscriptionIsSupported } from "../../browserSpeechTranscriber.js";
 import { PART2_MAX_SECONDS, PART2_MIN_SECONDS } from "../../config/appConfig.js";
 import { topFix } from "../../utils/feedbackView.js";
-import { displayQuestion, formatClock, parseCueCard, progressFor } from "../../utils/sessionView.js";
+import { displayQuestion, formatClock, isSessionComplete, parseCueCard, progressFor } from "../../utils/sessionView.js";
 import { Icon, Monogram, ProgressDots, Waveform } from "../ui.jsx";
 
 function CueCard({ prompt }) {
@@ -45,11 +46,14 @@ export function ExamScreen({
   speechState,
   captionsOn,
   desktop = false,
+  editor = null,
+  onShowFeedback,
   onToggleMic,
   onReplay,
   onType,
   onOpenSettings,
   onStartPart2,
+  onCueCardShown,
   onCancelRetake,
   reviewableTurns = {},
   reviewDisabled = false,
@@ -57,20 +61,28 @@ export function ExamScreen({
 }) {
   const { session, trainingMode, retake, busy, prepEndsAt, part2Started, clockTick } = state;
   const progress = progressFor(session);
-  const longTurn = session?.phase === "part2_long";
+  const retakeTurn = retake ? state.turns.find((turn) => turn.id === retake.turnId) : null;
+  const longTurn = (retakeTurn?.phase || session?.phase) === "part2_long";
   const now = clockTick || Date.now();
   const prepLeft = prepEndsAt ? Math.max(0, Math.ceil((prepEndsAt - now) / 1000)) : 0;
   const preparing = longTurn && prepLeft > 0 && !part2Started && !recorder.recording && !retake;
   const speaking = speechState.status === "playing" || speechState.status === "loading";
-  const sending = busy === "sending";
-  const retakeTurn = retake ? state.turns.find((turn) => turn.id === retake.turnId) : null;
+  const sending = busy === "sending" || (desktop && Boolean(state.marking));
+  const finished = desktop && isSessionComplete(session) && !retake;
+  const topic = session?.phase === "part1" ? session.part1_topic?.replace(/\b\w/g, (ch) => ch.toUpperCase()) : "";
+  const mode = trainingMode === "mock" ? "Mock" : "Practice";
+  const showCueCard = !finished && longTurn && !retake;
+  useLayoutEffect(() => {
+    if (showCueCard && state.prepPending) onCueCardShown();
+  }, [showCueCard, state.prepPending, onCueCardShown]);
   const fix = retakeTurn ? topFix(retakeTurn.feedback) : null;
   const question = retakeTurn ? retakeTurn.question : displayQuestion(session);
   const showCaptions = captionsOn && recorder.recording;
   const captionsSupported = browserSpeechTranscriptionIsSupported();
 
   let status = "Your turn";
-  if (recorder.recording) status = longTurn ? "Speaking" : "Listening";
+  if (recorder.starting) status = "Opening your microphone";
+  else if (recorder.recording) status = longTurn ? "Speaking" : "Listening";
   else if (recorder.transcribing) status = "Writing it down";
   else if (sending) status = "Clara is thinking";
   else if (preparing) status = `Prepare · ${formatClock(prepLeft)}`;
@@ -78,13 +90,14 @@ export function ExamScreen({
 
   const pill = retake
     ? "Try 2 · Say it again"
-    : `${trainingMode === "mock" ? "Mock" : "Practice"} · Captions ${captionsOn ? "on" : "off"}`;
+    : desktop ? [mode, progress.label, topic].filter(Boolean).join(" · ") : `${trainingMode === "mock" ? "Mock" : "Practice"} · Captions ${captionsOn ? "on" : "off"}`;
 
   return (
     <main className={`screen ink exam${desktop ? " is-desktop" : ""}`} data-testid="exam-screen">
       <header className="bar">
         <span className="pill">{pill}</span>
         {retake ? <span /> : <ProgressDots total={progress.total} current={progress.current} clickable={reviewableTurns} disabled={reviewDisabled} onSelectTurn={onSelectTurn} />}
+        {onShowFeedback ? <button className="pill desk-show-feedback" type="button" onClick={onShowFeedback}>Show feedback</button> : null}
         <button className="icon-btn" type="button" onClick={onOpenSettings} aria-label="Settings">
           <Icon name="settings" />
         </button>
@@ -93,11 +106,17 @@ export function ExamScreen({
       <div className="exam-body">
         <div className="exam-who">
           <Monogram size="sm" speaking={speaking} />
-          <span className="exam-part">{progress.label}</span>
+          {desktop ? (
+            <div className="desk-examiner">
+              <b>Clara</b>
+              {!finished && !retake ? <span>Question {progress.current} of {progress.total}</span> : null}
+            </div>
+          ) : <span className="exam-part">{progress.label}</span>}
         </div>
 
-        {longTurn && !retake ? <CueCard prompt={session.cue_card?.prompt} /> : null}
-        {!longTurn || retake ? <h1 className="serif exam-question" data-testid="question-text">{question}</h1> : null}
+        {finished ? <h1 className="serif exam-question">Practice complete</h1> : null}
+        {showCueCard ? <CueCard prompt={session.cue_card?.prompt} /> : null}
+        {!finished && (!longTurn || retake) ? <h1 className="serif exam-question" data-testid="question-text">{question}</h1> : null}
         {longTurn && !retake && /^please continue/i.test(state.nextSpeech || "") ? (
           <p className="exam-nudge">{state.nextSpeech}</p>
         ) : null}
@@ -108,7 +127,9 @@ export function ExamScreen({
           </p>
         ) : null}
 
-        <p className={`turn-label${recorder.recording ? " is-live" : ""}`} aria-live="polite">{status}</p>
+        {!finished && !editor ? <p className={`turn-label${recorder.recording ? " is-live" : ""}`} aria-live="polite">{status}</p> : null}
+
+        {editor}
 
         {showCaptions ? (
           <p className="captions" aria-live="polite" data-testid="live-captions">
@@ -118,7 +139,7 @@ export function ExamScreen({
 
       </div>
 
-      <footer className="exam-controls">
+      {!finished && !editor ? <footer className="exam-controls">
         {longTurn && recorder.recording ? <Part2Timeline elapsed={recorder.elapsed} /> : null}
         {!longTurn ? <Waveform active={recorder.recording} /> : null}
         {!longTurn && recorder.recording ? <p className="elapsed">{formatClock(recorder.elapsed)}</p> : null}
@@ -146,20 +167,20 @@ export function ExamScreen({
               type="button"
               onClick={onToggleMic}
               disabled={recorder.transcribing || sending}
-              aria-label={recorder.recording ? "Stop and send" : "Start answering"}
+              aria-label={recorder.starting ? "Cancel microphone request" : recorder.recording ? "Stop and send" : "Start answering"}
               data-testid="mic-button"
             >
               {recorder.recording ? <span className="sq" /> : <Icon name="mic" size={30} />}
             </button>
           )}
 
-          <button className="side" type="button" onClick={onType} disabled={recorder.recording || sending} aria-label="Type your answer">
+          <button className="side" type="button" onClick={onType} disabled={recorder.starting || recorder.recording || recorder.transcribing || sending} aria-label="Type your answer">
             <Icon name="keyboard" />
             <span>Type</span>
           </button>
         </div>
-        {desktop ? <p className="hold-hint">Hold <kbd>Space</kbd> to talk, release to send</p> : null}
-      </footer>
+        {desktop ? <p className="hold-hint">Hold <kbd>Space</kbd> to talk, release to send<br />Or click the mic to start or stop.</p> : null}
+      </footer> : null}
     </main>
   );
 }

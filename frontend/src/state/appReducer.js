@@ -16,16 +16,14 @@ const SESSION_RESET = {
   report: "",
   reportStatus: "idle",
   prepEndsAt: null,
+  prepPending: false,
   part2Started: false,
+  clockTick: 0,
   busy: "",
   error: null,
   voiceIssue: "",
   sheet: "",
 };
-
-function prepFor(session, now) {
-  return session?.phase === "part2_long" ? now + PART2_PREP_SECONDS * 1000 : null;
-}
 
 export function appReducer(state = initialState, action) {
   switch (action.type) {
@@ -37,9 +35,15 @@ export function appReducer(state = initialState, action) {
       if (!snapshot.session) return state;
       const turns = Array.isArray(snapshot.turns) ? snapshot.turns : [];
       const review = turns.find((turn) => turn.id === snapshot.reviewTurnId && turn.feedback?.coaching);
+      const retake = review && snapshot.retake?.turnId === review.id ? snapshot.retake : null;
       const pendingAnswer = snapshot.pendingAnswer?.answer ? snapshot.pendingAnswer : null;
-      const draftText = typeof snapshot.draftText === "string" ? snapshot.draftText : "";
-      const screen = review ? SCREENS.REVIEW : isSessionComplete(snapshot.session) ? SCREENS.RECAP : SCREENS.EXAM;
+      const draftText = (!snapshot.retake || retake) && typeof snapshot.draftText === "string" ? snapshot.draftText : "";
+      const atRecap = Boolean(snapshot.report || snapshot.atRecap || (!review && isSessionComplete(snapshot.session)));
+      let screen = review ? SCREENS.REVIEW : SCREENS.EXAM;
+      if (retake) screen = retake.text ? SCREENS.RETAKE : SCREENS.EXAM;
+      if (atRecap) screen = SCREENS.RECAP;
+      const preparing = snapshot.session.phase === "part2_long" && !snapshot.part2Started
+        && Number.isFinite(snapshot.prepEndsAt) && snapshot.prepEndsAt > action.now;
       return {
         ...state,
         ...SESSION_RESET,
@@ -49,13 +53,18 @@ export function appReducer(state = initialState, action) {
         session: snapshot.session,
         turns,
         activeTurnId: review?.id || null,
+        retake: atRecap ? null : retake,
         nextSpeech: snapshot.nextSpeech || "",
         draftText,
         pendingAnswer,
         error: pendingAnswer ? { kind: ERROR_KINDS.SUBMISSION_INTERRUPTED } : null,
-        sheet: !pendingAnswer && screen === SCREENS.EXAM && snapshot.draftOpen && draftText ? "type" : "",
+        sheet: !pendingAnswer && screen === SCREENS.EXAM && (!snapshot.retake || retake) && snapshot.draftOpen ? "type" : "",
         report: snapshot.report || "",
-        reportStatus: snapshot.report ? "ready" : "idle",
+        reportStatus: snapshot.report ? "ready" : atRecap ? "failed" : "idle",
+        prepEndsAt: preparing ? snapshot.prepEndsAt : null,
+        prepPending: snapshot.session.phase === "part2_long" && snapshot.prepPending === true && !snapshot.part2Started,
+        part2Started: Boolean(snapshot.part2Started),
+        clockTick: action.now,
         screen,
       };
     }
@@ -72,9 +81,14 @@ export function appReducer(state = initialState, action) {
         busy: "",
         session: action.session,
         screen: SCREENS.EXAM,
-        prepEndsAt: prepFor(action.session, action.now),
+        prepPending: action.session.phase === "part2_long",
+        prepEndsAt: null,
         part2Started: false,
       };
+
+    case ACTIONS.CUE_CARD_SHOWN:
+      if (!state.prepPending || state.session?.phase !== "part2_long" || state.retake) return state;
+      return { ...state, prepPending: false, prepEndsAt: action.now + PART2_PREP_SECONDS * 1000, clockTick: action.now };
 
     case ACTIONS.SESSION_FAILED:
       return { ...state, busy: "", error: action.error };
@@ -85,7 +99,7 @@ export function appReducer(state = initialState, action) {
         busy: "sending",
         error: null,
         pendingAnswer: null,
-        marking: { ...action.marking, step: "marking" },
+        marking: action.marking,
         screen: state.trainingMode === "practice" ? SCREENS.MARKING : state.screen,
       };
 
@@ -96,7 +110,7 @@ export function appReducer(state = initialState, action) {
       const startPrep = Boolean(data.start_prep_timer) || (data.session?.phase === "part2_long" && state.session?.phase !== "part2_long");
       const complete = isSessionComplete(data.session);
       let screen = state.screen;
-      if (coaching) screen = SCREENS.MARKING;
+      if (coaching) screen = SCREENS.REVIEW;
       else if (complete) screen = SCREENS.RECAP;
       else screen = SCREENS.EXAM;
       return {
@@ -107,8 +121,9 @@ export function appReducer(state = initialState, action) {
         draftText: "",
         activeTurnId: turn.id,
         nextSpeech: data.spoken_text || "",
-        marking: coaching ? { ...state.marking, step: "audio" } : null,
-        prepEndsAt: startPrep ? action.now + PART2_PREP_SECONDS * 1000 : state.prepEndsAt,
+        marking: null,
+        prepPending: startPrep || (data.session?.phase === "part2_long" && state.prepPending),
+        prepEndsAt: !startPrep && data.session?.phase === "part2_long" ? state.prepEndsAt : null,
         part2Started: startPrep ? false : state.part2Started,
         screen,
       };
@@ -124,11 +139,6 @@ export function appReducer(state = initialState, action) {
         screen: action.pendingAnswer && state.screen === SCREENS.MARKING ? SCREENS.MARKING : SCREENS.EXAM,
       };
 
-    case ACTIONS.MARKING_STEP:
-      if (!state.marking) return state;
-      if (action.step === "done") return { ...state, marking: null, screen: SCREENS.REVIEW };
-      return { ...state, marking: { ...state.marking, step: action.step } };
-
     case ACTIONS.NEXT_QUESTION:
       return {
         ...state,
@@ -142,20 +152,21 @@ export function appReducer(state = initialState, action) {
       return { ...state, draftText: "", retake: { turnId: action.turnId, text: "", duration: null }, screen: SCREENS.EXAM, error: null };
 
     case ACTIONS.RETAKE_DONE: {
+      const attempt = { text: action.text, duration: action.duration, source: action.source };
       const turns = state.turns.map((turn) => (turn.id === action.turnId
-        ? { ...turn, retakes: [...(turn.retakes || []), { text: action.text, duration: action.duration }].slice(-3) }
+        ? { ...turn, retakes: [...(turn.retakes || []), attempt].slice(-3) }
         : turn));
       return {
         ...state,
         turns,
         draftText: "",
-        retake: { turnId: action.turnId, text: action.text, duration: action.duration },
+        retake: { turnId: action.turnId, ...attempt },
         screen: SCREENS.RETAKE,
       };
     }
 
     case ACTIONS.REPORT_REQUESTED:
-      return { ...state, busy: "report", reportStatus: "loading", screen: SCREENS.RECAP };
+      return { ...state, busy: "report", error: null, reportStatus: "loading", screen: SCREENS.RECAP };
 
     case ACTIONS.REPORT_SUCCEEDED:
       return { ...state, busy: "", report: action.report, reportStatus: "ready" };

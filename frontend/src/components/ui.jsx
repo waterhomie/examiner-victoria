@@ -1,4 +1,52 @@
 // Small shared UI pieces for the V4 screens.
+import { useLayoutEffect, useRef } from "react";
+
+export function Modal({ label, labelledBy, role = "dialog", onClose, children }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const dialog = ref.current;
+    const opener = document.activeElement;
+    if (dialog.showModal) {
+      dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+      dialog.querySelector("button, textarea")?.focus();
+    }
+    return () => {
+      dialog.close?.();
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, []);
+
+  function keepFocus(event) {
+    if (event.key === "Escape" && !ref.current.showModal) {
+      event.preventDefault();
+      onClose?.();
+    }
+    if (event.key !== "Tab") return;
+    const controls = [...ref.current.querySelectorAll(
+      "button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], summary, [tabindex='0']",
+    )].filter((element) => element.getClientRects().length);
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (first && event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (last && !event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  return (
+    <dialog ref={ref} className="overlay" aria-label={label} aria-labelledby={labelledBy} aria-modal="true" role={role}
+      onKeyDown={keepFocus}
+      onCancel={(event) => { event.preventDefault(); onClose?.(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) onClose?.(); }}>
+      {children}
+    </dialog>
+  );
+}
 
 const PATHS = {
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
@@ -76,14 +124,14 @@ export function Chip({ tone = "neutral", children }) {
   return <span className={`chip chip-${tone}`}>{children}</span>;
 }
 
-export function Toggle({ checked, onChange, label, hint, testId }) {
+export function Toggle({ checked, onChange, label, hint, testId, disabled = false }) {
   return (
     <label className="toggle-row">
       <span>
         <b>{label}</b>
         {hint ? <small>{hint}</small> : null}
       </span>
-      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} data-testid={testId} />
+      <input type="checkbox" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} data-testid={testId} />
       <i className="toggle-track" aria-hidden="true" />
     </label>
   );

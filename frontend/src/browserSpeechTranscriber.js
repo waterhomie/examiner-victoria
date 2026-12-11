@@ -112,11 +112,7 @@ export function createBrowserSpeechTranscriber({ language = DEFAULT_LANGUAGE, on
     },
 
     cancel() {
-      if (fallbackTimer) {
-        window.clearTimeout(fallbackTimer);
-        fallbackTimer = null;
-      }
-      stopResolver = null;
+      resolveStop();
       if (recognition && started) {
         try {
           recognition.abort();

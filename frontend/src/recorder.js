@@ -27,9 +27,14 @@ function ensureMicrophoneApi() {
   }
 }
 
-async function requestMicrophoneStream() {
+async function requestMicrophoneStream(signal) {
   ensureMicrophoneApi();
-  return navigator.mediaDevices.getUserMedia(MICROPHONE_CONSTRAINTS);
+  const stream = await navigator.mediaDevices.getUserMedia(MICROPHONE_CONSTRAINTS);
+  if (signal?.aborted) {
+    stream.getTracks().forEach((track) => track.stop());
+    throw new DOMException("Recording cancelled", "AbortError");
+  }
+  return stream;
 }
 
 function getMediaRecorderClass() {
@@ -80,14 +85,14 @@ class MediaRecorderAudioRecorder {
     this.chunks = [];
   }
 
-  async start() {
+  async start(signal) {
     if (this.recording) return;
     const MediaRecorderClass = getMediaRecorderClass();
     if (!MediaRecorderClass) {
       throw new Error("This browser does not support compressed audio recording.");
     }
 
-    this.mediaStream = await requestMicrophoneStream();
+    this.mediaStream = await requestMicrophoneStream(signal);
     try {
       this.mediaRecorder = new MediaRecorderClass(
         this.mediaStream,
@@ -151,6 +156,7 @@ class MediaRecorderAudioRecorder {
         });
       };
 
+      this.cancelStop = () => resolve(null);
       mediaRecorder.onerror = (event) => {
         recorderError = event.error || new Error("Recording failed.");
       };
@@ -171,6 +177,7 @@ class MediaRecorderAudioRecorder {
   }
 
   cleanupAfterStop() {
+    this.cancelStop = null;
     if (this.mediaRecorder) {
       this.mediaRecorder.ondataavailable = null;
       this.mediaRecorder.onerror = null;
@@ -186,6 +193,8 @@ class MediaRecorderAudioRecorder {
   }
 
   cleanup() {
+    this.cancelStop?.();
+    this.cancelStop = null;
     if (this.mediaRecorder) {
       this.mediaRecorder.ondataavailable = null;
       this.mediaRecorder.onerror = null;
@@ -225,9 +234,9 @@ export class WavRecorder {
     this.captureSampleRate = 44100;
   }
 
-  async start() {
+  async start(signal) {
     if (this.recording) return;
-    this.mediaStream = await requestMicrophoneStream();
+    this.mediaStream = await requestMicrophoneStream(signal);
 
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (!AudioContextClass) {
@@ -238,6 +247,7 @@ export class WavRecorder {
     this.audioContext = new AudioContextClass();
     if (this.audioContext.state === "suspended") {
       await this.audioContext.resume();
+      if (signal?.aborted) throw new DOMException("Recording cancelled", "AbortError");
     }
     this.captureSampleRate = this.audioContext.sampleRate || 44100;
     this.sourceNode = this.audioContext.createMediaStreamSource(this.mediaStream);

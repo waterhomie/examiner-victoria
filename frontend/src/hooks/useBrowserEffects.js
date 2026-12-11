@@ -51,8 +51,7 @@ export function useHoldToTalk({ enabled, onPress, onRelease }) {
     const down = (event) => {
       if (event.code !== "Space" || event.repeat || typing(event)) return;
       event.preventDefault();
-      held = true;
-      handlers.current.onPress?.();
+      held = handlers.current.onPress() === true;
     };
     const up = (event) => {
       if (event.code !== "Space" || !held) return;
@@ -60,10 +59,18 @@ export function useHoldToTalk({ enabled, onPress, onRelease }) {
       held = false;
       handlers.current.onRelease?.();
     };
+    const release = () => {
+      if (!held) return;
+      held = false;
+      handlers.current.onRelease();
+    };
+    window.addEventListener("blur", release);
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
     return () => {
+      window.removeEventListener("blur", release);
       window.removeEventListener("keydown", down);
+      release();
       window.removeEventListener("keyup", up);
     };
   }, [enabled]);

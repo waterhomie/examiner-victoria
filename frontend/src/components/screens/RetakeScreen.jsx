@@ -1,4 +1,4 @@
-import { compareRetake, retakeHeadline } from "../../utils/feedbackView.js";
+import { compareRetake } from "../../utils/feedbackView.js";
 import { TranscriptSheet } from "../TranscriptSheet.jsx";
 import { Icon } from "../ui.jsx";
 
@@ -12,7 +12,7 @@ export function RetakeScreen({ turn, retake, complete, onNext, onTryAgain, embed
       </header>
       <div className="paper-scroll">
         <p className="kicker">SAY IT AGAIN</p>
-        <h2 className="serif retake-title">{retakeHeadline(comparison)}</h2>
+        <h2 className="serif retake-title">{comparison.headline}</h2>
         <p className="hint">This try is only for you. It doesn't change your session.</p>
 
         <table className="compare">
@@ -37,18 +37,16 @@ export function RetakeScreen({ turn, retake, complete, onNext, onTryAgain, embed
           </tbody>
         </table>
 
-        <TranscriptSheet answer={retake.text} label="Try 2" source="audio" />
+        <TranscriptSheet answer={retake.text} label="Try 2" source={retake.source} />
       </div>
       <footer className="cta">
         <button className="btn ghost" type="button" onClick={onTryAgain} data-testid="try-again-button">
           Try again
         </button>
-        {embedded ? null : (
-          <button className="btn main" type="button" onClick={onNext} data-testid="retake-next-button">
-            {complete ? "See my recap" : "Next question"}
-            <Icon name="chevron" size={16} />
-          </button>
-        )}
+        <button className="btn main" type="button" onClick={onNext} data-testid="retake-next-button">
+          {complete ? "See my recap" : embedded ? "Back to exam" : "Next question"}
+          <Icon name="chevron" size={16} />
+        </button>
       </footer>
     </main>
   );

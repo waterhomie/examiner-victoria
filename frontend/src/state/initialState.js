@@ -29,6 +29,7 @@ export const initialState = {
 
   // Backend data
   health: null,
+  bankStatus: "loading",
   practiceOptions: { part1_topics: [], cue_cards: [], question_bank_label: "" },
   session: null,
 
@@ -37,8 +38,8 @@ export const initialState = {
   turns: [],
   activeTurnId: null,
 
-  // Marking screen: transcript first, marks added when the answer returns.
-  marking: null, // { question, phase, transcript, source, duration, step }
+  // Transcript shown while feedback is being requested.
+  marking: null, // { question, phase, transcript, source, duration }
   retake: null, // { turnId, text, duration }
   draftText: "",
   pendingAnswer: null, // offline: { answer, source, duration }
@@ -48,6 +49,7 @@ export const initialState = {
   reportStatus: "idle", // idle | loading | ready | failed
 
   prepEndsAt: null,
+  prepPending: false,
   part2Started: false,
   clockTick: 0,
   busy: "", // "" | "starting" | "sending" | "report"

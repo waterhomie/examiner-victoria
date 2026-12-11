@@ -1,7 +1,6 @@
-import { useEffect } from "react";
 import { hasMarks, topFix, verdictChips } from "../../utils/feedbackView.js";
 import { MarkLegend, TranscriptSheet } from "../TranscriptSheet.jsx";
-import { Chip, Icon } from "../ui.jsx";
+import { Chip, Icon, Modal } from "../ui.jsx";
 
 function ListenButton({ text, onListen, label }) {
   if (!text || !onListen) return null;
@@ -88,57 +87,58 @@ export function ReviewBody({ turn, onListen, showQuestion = true }) {
   );
 }
 
-export function ReadOnlyReviewSheet({ turn, index, onClose }) {
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  if (!turn) return null;
+export function ReadOnlyReviewSheet({ turns, index, onClose }) {
+  if (!turns?.length) return null;
   return (
-    <div className="overlay" onClick={onClose} role="presentation">
-      <section className="bottom-sheet history-review" role="dialog" aria-modal="true" aria-label={`Review question ${index}`} onClick={(event) => event.stopPropagation()} data-testid="history-review">
+    <Modal label={`Review question ${index}`} onClose={onClose}>
+      <section className="bottom-sheet history-review" data-testid="history-review">
         <header className="sheet-bar history-review-head">
           <div>
             <span className="pill">Review · Q{index}</span>
-            <h2 className="serif review-question">{turn.question}</h2>
+            <h2 className="serif review-question">{turns[0].question}</h2>
           </div>
           <button className="icon-btn" type="button" onClick={onClose} aria-label="Close review" data-testid="close-review">
             <Icon name="close" />
           </button>
         </header>
         <div className="paper-scroll history-review-scroll">
-          <ReviewBody turn={turn} showQuestion={false} />
+          {turns.map((turn, i) => (
+            <section key={turn.id} data-testid="history-segment">
+              {turns.length > 1 ? <h3 className="kicker">{i === 0 ? "Main answer" : "Continuation"}</h3> : null}
+              <ReviewBody turn={turn} showQuestion={i > 0} />
+            </section>
+          ))}
         </div>
       </section>
-    </div>
+    </Modal>
   );
 }
 
-export function ReviewScreen({ turn, index, complete, onRetake, onNext, onListen, onEnd, busy = "", embedded = false }) {
+export function ReviewScreen({ turn, index, complete, onRetake, onNext, onListen, onEnd, busy = "", embedded = false, onHide, retakeDisabled = false }) {
   if (!turn) return null;
   return (
     <main className={`screen paper review${embedded ? " is-embedded" : ""}`} data-testid="review-screen">
       <header className="bar">
-        <span className="pill">Review · Q{index}</span>
-        <button className="review-end" type="button" onClick={onEnd} disabled={busy === "sending" || busy === "marking"} data-testid="review-end">End</button>
+        <span className={embedded ? "kicker" : "pill"}>{embedded ? "Feedback · Question " : "Review · Q"}{index}</span>
+        <div className={embedded ? "desk-review-actions" : undefined}>
+          {onHide ? <button className="review-end" type="button" onClick={onHide}>Hide feedback</button> : null}
+          <button className="review-end" type="button" onClick={onEnd} disabled={retakeDisabled || busy === "sending" || busy === "marking"} data-testid="review-end">End</button>
+        </div>
       </header>
       <div className="paper-scroll">
         <ReviewBody turn={turn} onListen={onListen} />
       </div>
       <footer className="cta">
-        <button className="btn ghost" type="button" onClick={onRetake} data-testid="retake-button">
+        <button className="btn ghost" type="button" onClick={onRetake} disabled={retakeDisabled} data-testid="retake-button">
           <Icon name="replay" size={16} />
-          Say it again
+          {embedded ? "Say question " + index + " again" : "Say it again"}
         </button>
-        {embedded ? null : (
+        {!embedded || complete ? (
           <button className="btn main" type="button" onClick={onNext} data-testid="next-button">
             {complete ? "See my recap" : "Next"}
             <Icon name="chevron" size={16} />
           </button>
-        )}
+        ) : null}
       </footer>
     </main>
   );
