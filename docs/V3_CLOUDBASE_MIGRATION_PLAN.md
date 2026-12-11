@@ -1,6 +1,6 @@
 # Examiner Victoria V3 CloudBase Run 国内入口迁移兼容性审计与实施计划
 
-> **Migration record with active reference material.** Planning sections below preserve the original pre-migration reasoning, while dated updates record completed CloudBase and Tencent TTS validation. For a concise authoritative snapshot, use [V3 Current Status](V3_CURRENT_STATUS.md).
+> **Historical V3 migration record.** The V3 beta online entry recorded below is no longer active (`INVALID_HOST`, confirmed 2026-11-24); see [Deployment Guide](DEPLOYMENT.md) for the current V4 entry. Planning sections preserve the original pre-migration reasoning and dated validation.
 
 审计日期：2026-07-12
 状态更新日期：2026-07-15

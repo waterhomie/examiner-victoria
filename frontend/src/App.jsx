@@ -18,10 +18,9 @@ import { EndSheet, SettingsSheet, TypeSheet } from "./components/Sheets.jsx";
 import { CallScreen } from "./components/screens/CallScreen.jsx";
 import { ExamScreen } from "./components/screens/ExamScreen.jsx";
 import { HomeScreen } from "./components/screens/HomeScreen.jsx";
-import { MarkingScreen } from "./components/screens/MarkingScreen.jsx";
+import { SessionWorkspace } from "./components/SessionWorkspace.jsx";
 import { RecapScreen } from "./components/screens/RecapScreen.jsx";
-import { RetakeScreen } from "./components/screens/RetakeScreen.jsx";
-import { ReadOnlyReviewSheet, ReviewScreen } from "./components/screens/ReviewScreen.jsx";
+import { ReadOnlyReviewSheet } from "./components/screens/ReviewScreen.jsx";
 import { loadMemo } from "./utils/memo.js";
 import { getPageEnvironment } from "./utils/runtimeDiagnostics.js";
 import { ERROR_KINDS } from "./utils/errors.js";
@@ -166,9 +165,6 @@ export default function App() {
     onRelease: recorder.stop,
   });
 
-  const activeTurn = state.turns.find((turn) => turn.id === state.activeTurnId)
-    || (desktop ? state.turns.findLast((turn) => turn.feedback?.coaching) : null);
-  const activeIndex = activeTurn ? state.turns.indexOf(activeTurn) + 1 : 0;
   const complete = isSessionComplete(state.session);
   const endPlan = endSessionPlan(state.trainingMode, state.session);
   const reviewableTurns = reviewableTurnsForProgress({ session: state.session, turns: state.turns, trainingMode: state.trainingMode });
@@ -258,61 +254,15 @@ export default function App() {
         onListen={controller.listen}
       />
     );
-  } else if (desktop && mock) {
-    content = <div className="desk desk-mock">{exam}</div>;
-  } else if (desktop) {
-    let right;
-    if (state.marking) right = <MarkingScreen marking={state.marking} />;
-    else if (state.retake?.text && retakeTurn) {
-      right = <RetakeScreen turn={retakeTurn} retake={state.retake} complete={complete} embedded onTryAgain={() => controller.startRetake(retakeTurn.id)} onNext={controller.goNext} />;
-    } else if (activeTurn?.feedback?.coaching) {
-      right = <ReviewScreen turn={activeTurn} index={activeIndex} complete={complete} embedded
-        onHide={complete ? undefined : () => setFeedbackHidden(true)}
-        onNext={controller.goNext}
-        retakeDisabled={reviewDisabled || state.sheet === "type"}
-        onRetake={() => controller.startRetake(activeTurn.id)} onListen={controller.listen} onEnd={() => openSheet("end")} busy={state.busy} />;
-    } else {
-      right = (
-        <main className="screen paper desk-empty">
-          <p className="kicker">REVIEW</p>
-          <p className="serif">Your feedback will appear here after each answer.</p>
-        </main>
-      );
-    }
-    const showFeedback = !feedbackHidden || complete;
-    content = (
-      <div className={"desk" + (showFeedback ? "" : " is-feedback-hidden")}>
-        {exam}
-        {showFeedback ? <aside className="desk-feedback" aria-label="Answer feedback">{right}</aside> : null}
-      </div>
-    );
-  } else if (state.screen === SCREENS.MARKING) {
-    content = <MarkingScreen marking={state.marking} />;
-  } else if (state.screen === SCREENS.REVIEW) {
-    content = (
-      <ReviewScreen
-        turn={activeTurn}
-        index={activeIndex}
-        complete={complete}
-        onRetake={() => controller.startRetake(activeTurn.id)}
-        onNext={controller.goNext}
-        onListen={controller.listen}
-        onEnd={() => openSheet("end")}
-        busy={state.busy}
-      />
-    );
-  } else if (state.screen === SCREENS.RETAKE) {
-    content = (
-      <RetakeScreen
-        turn={retakeTurn}
-        retake={state.retake}
-        complete={complete}
-        onTryAgain={() => controller.startRetake(retakeTurn.id)}
-        onNext={controller.goNext}
-      />
-    );
   } else {
-    content = exam;
+    content = (
+      <SessionWorkspace
+        state={state} desktop={desktop} exam={exam} complete={complete}
+        retakeTurn={retakeTurn} controller={controller} reviewDisabled={reviewDisabled}
+        feedbackHidden={feedbackHidden} onHideFeedback={() => setFeedbackHidden(true)}
+        onEnd={() => openSheet("end")}
+      />
+    );
   }
 
   const showErrorCard = Boolean(state.error) && state.screen !== SCREENS.CALL && state.screen !== SCREENS.RECAP;

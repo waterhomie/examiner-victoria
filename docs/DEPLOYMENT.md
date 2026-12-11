@@ -1,30 +1,33 @@
-# Examiner Victoria V3 Beta deployment
+# Examiner Victoria V4 deployment
 
-> Active runtime source and tooling are in top-level `frontend/`, `backend/`, and `scripts/`. The `v2/` directory contains frozen historical evidence only. Current release facts are maintained in [V3 Current Status](V3_CURRENT_STATUS.md).
+> Active runtime source and tooling are in top-level `frontend/`, `backend/`, and `scripts/`. The `v2/` directory contains frozen historical evidence only. [V3 Current Status](V3_CURRENT_STATUS.md) is a historical snapshot; its online entry has changed.
 
 The GitHub source repository is [`waterhomie/examiner-victoria`](https://github.com/waterhomie/examiner-victoria). Examiner Victoria uses one Docker container: Vite builds the React frontend, FastAPI serves the resulting static files, and the same HTTPS origin exposes `/api`. This deployment shape is supported on CloudBase Run and remains compatible with Railway.
 
 ## Current deployment roles
 
-### CloudBase Run — current domestic V3 Beta entry
+### CloudBase Run — current domestic V4 entry
 
-- Region: Shanghai
-- Service: `examiner-victoria-v3-beta`
-- Source repository: `waterhomie/examiner-victoria`
-- Source branch: `main`
-- Container port: `8080`
-- Public URL: <https://examiner-victoria-v3-beta-281197-7-1330057446.sh.run.tcloudbase.com>
+- Public URL: <https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/>
 - Health: `/api/health`
 - Runtime diagnostics: `/api/diagnostics/runtime`
 
-The project owner manually verified the first main-based CloudBase deployment and core product flow. CloudBase deployment and source-branch selection remain human-controlled. Do not assume automatic deployment, switch branches, create resources, or publish a new version without explicit authorization.
+The project owner identified this as the V4 deployment. Its CloudBase service name and configuration have not yet been reconfirmed. CloudBase deployment and source-branch selection remain human-controlled. Do not assume automatic deployment, switch branches, create resources, or publish a new version without explicit authorization.
+
+### Former V3 beta CloudBase service — historical and rollback context
+
+- Service: `examiner-victoria-v3-beta`
+- Former public URL: <https://examiner-victoria-v3-beta-281197-7-1330057446.sh.run.tcloudbase.com>
+- Status: `INVALID_HOST`, confirmed 2026-11-24; this is not an active entry or a currently usable rollback URL.
+
+The former V3 configuration recorded Shanghai as the region, `main` as the source branch, and `8080` as the container port. These values have not been reconfirmed for the V4 service. The first V3 main-based deployment and core product flow had been manually verified by the project owner.
 
 ### Railway — historical and rollback context
 
 - The original V2 Railway service represents the frozen V2 baseline.
 - The V3 Railway beta was an overseas test baseline.
-- Railway is not the current domestic V3 entry.
-- Keep the Railway files and instructions below for reproducibility, rollback context, and overseas checks; do not treat them as the default V3 deployment path.
+- Railway is not the current domestic V4 entry.
+- Keep the Railway files and instructions below for reproducibility, rollback context, and overseas checks; do not treat them as the default V4 deployment path.
 
 ## Container contract
 
@@ -38,7 +41,7 @@ render.yaml
 scripts/check_deploy_config.ps1
 ```
 
-The root Dockerfile builds `frontend` with pnpm, copies the React `dist` into the Python image, installs `backend/requirements.txt`, copies `backend/` including `backend/question_bank/`, and starts the FastAPI application. The root validator is not a production runtime dependency and is not copied into the image. The hosting platform supplies `PORT`; CloudBase currently expects `8080`.
+The root Dockerfile builds `frontend` with pnpm, copies the React `dist` into the Python image, installs `backend/requirements.txt`, copies `backend/` including `backend/question_bank/`, and starts the FastAPI application. The root validator is not a production runtime dependency and is not copied into the image. The hosting platform supplies `PORT`; the V4 CloudBase port has not been reconfirmed.
 
 FastAPI serves:
 
@@ -103,7 +106,7 @@ Other backend settings include the existing LLM/STT provider variables, CORS, up
 
 ## CloudBase release checklist
 
-This question-bank package migration changes the Docker runtime file layout. After the PR merges, create a new CloudBase version from the exact `main` merge commit while retaining the current known-good version. Repository, branch, port, Secret, environment-variable, and Provider settings remain unchanged.
+Record the intended commit and retain a known-good CloudBase version for rollback.
 
 Before a human-triggered deployment:
 
@@ -146,7 +149,7 @@ powershell.exe -ExecutionPolicy Bypass -File .\scripts\check_deployed_app.ps1 `
 
 Use protected/admin checks only with explicit authorization, and never print the token.
 
-The expected read-only checks include the homepage, health, safe diagnostics, CORS behavior, question-bank metadata, and frontend HTML. Do not run paid-provider flows unless the task explicitly permits them.
+The script checks the homepage, health, diagnostics, CORS, and the default season from `/api/practice-options`. It writes a test telemetry event, starts Part 1 Practice and a full Mock, and submits a synthetic identity response to the Mock. Pass `-QuestionBankSeason may-aug` to check the archive instead. These flows use the question bank and do not require a paid model call.
 
 ## Railway historical path
 
@@ -159,11 +162,11 @@ For reproducing the historical Railway shape:
 5. deploy and verify the generated HTTPS domain.
 6. check the homepage, `/api/health`, and safe diagnostics.
 
-The committed Railway configuration is retained, but ordinary V3 domestic deployment work should not modify Railway.
+The committed Railway configuration is retained, but ordinary V4 domestic deployment work should not modify Railway.
 
 ## Other compatible hosting paths
 
-The Docker image can also run on Render, Fly.io, or the prepared VPS setup. Those are compatibility options, not the current V3 Beta release target.
+The Docker image can also run on Render, Fly.io, or the prepared VPS setup. Those are compatibility options, not the current V4 release target.
 
 VPS support files remain under:
 

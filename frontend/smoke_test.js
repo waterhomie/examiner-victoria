@@ -200,6 +200,11 @@ function assertReducerFlow() {
   assert.equal(state.marking, null);
   assert.equal(state.nextSpeech, "When do you listen?");
   assert.equal(state.screen, SCREENS.REVIEW);
+  const clarified = appReducer(state, answerSucceeded({ session: session({ phase: "part3" }), spoken_text: "A simpler question?" },
+    { id: "clarify", phase: "part3", feedback: { coaching: false, kind: "clarification" } }));
+  assert.equal(clarified.screen, SCREENS.EXAM);
+  assert.equal(clarified.turns, state.turns);
+  assert.equal(clarified.activeTurnId, state.activeTurnId);
   const beforeEarlyReport = state.session;
   state = appReducer(state, reportRequested());
   state = appReducer(state, reportFailed({ kind: ERROR_KINDS.GENERIC, message: "report unavailable" }, SCREENS.REVIEW));
@@ -277,6 +282,23 @@ function assertRefreshRecovery() {
     assert.equal(ready.report, "Saved report");
   }
   const draftText = "A half-written answer";
+  const request = "Could you repeat the question?";
+  const legacyTurn = { id: "repeat", phase: "part3", answer: request };
+  const genuine = { id: "normal", phase: "part3", answer: "Music connects us." };
+  const legacy = { ...started, turns: [legacyTurn, genuine], session: session({
+    phase: "part3", messages: [{ role: "user", phase: "part3", content: request },
+      { role: "assistant", content: "No problem. Let me ask it more simply: Why music?" }],
+    candidate_answers: [legacyTurn, genuine], answer_stats: [{ word_count: 5 }, { word_count: 3 }],
+    part3_history: [{ answer: genuine.answer }],
+  }) };
+  const migrated = reload(legacy);
+  assert.deepEqual(migrated.turns, [genuine]);
+  assert.deepEqual(migrated.session.answer_stats, [{ word_count: 3 }]);
+  assert.equal(endSessionPlan("practice", migrated.session).answerCount, 1);
+  assert.equal(migrated.session.messages.length, 2);
+  const outdatedReport = reload({ ...legacy, screen: SCREENS.RECAP, report: "Previously generated band" });
+  assert.equal(outdatedReport.report, "");
+  assert.equal(outdatedReport.reportStatus, "failed");
   const drafting = appReducer(started, patch({ draftText, sheet: "type" }));
   const restoredDraft = reload(drafting);
   assert.equal(restoredDraft.draftText, draftText);

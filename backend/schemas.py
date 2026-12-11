@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 Role = Literal["assistant", "user", "system"]
@@ -103,6 +103,22 @@ class ExamSession(BaseModel):
 
     answer_stats: list[AnswerStats] = Field(default_factory=list)
     candidate_answers: list[CandidateAnswer] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def exclude_legacy_clarifications(self):
+        # Earlier clients saved rephrase requests in both parallel scoring lists.
+        # Use the recorded examiner reply as evidence; keep the transcript intact.
+        requests = {
+            user.content for user, reply in zip(self.messages, self.messages[1:])
+            if user.phase == "part3" and user.role == "user" and reply.role == "assistant"
+            and any(line.startswith("No problem. Let me ask it more simply:") for line in reply.content.splitlines())
+        }
+        requests.difference_update(item.get("answer") for item in self.part3_history)
+        excluded = {i for i, item in enumerate(self.candidate_answers) if item.phase == "part3" and item.answer in requests}
+        if excluded:
+            self.candidate_answers = [item for i, item in enumerate(self.candidate_answers) if i not in excluded]
+            self.answer_stats = [item for i, item in enumerate(self.answer_stats) if i not in excluded]
+        return self
 
 
 class StartSessionRequest(BaseModel):

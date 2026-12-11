@@ -1,6 +1,6 @@
 # Examiner Victoria V3 Beta — Current Status
 
-> Authoritative current-state reference.
+> Historical V3 snapshot. Its former online entry is no longer active (`INVALID_HOST`, confirmed 2026-11-24); see [README](../README.md) and [Deployment Guide](DEPLOYMENT.md) for the current V4 entry.
 
 ## 1. Status date
 

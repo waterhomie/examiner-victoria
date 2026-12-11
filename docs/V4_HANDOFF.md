@@ -1,10 +1,6 @@
 # Examiner Victoria V4 · Coach UI — Handoff
 
-Branch: `v4/coach-ui` (based on `main` @ `5af1cee`). **Nothing is committed
-yet**: all changes are in the working tree so the next owner (Codex) can
-review the diff, then commit and open a PR to `main` when the owner
-authorises it. Nothing has been deployed; CloudBase/Railway settings were
-not touched.
+V4 coach UI was merged into `main` through [PR #61](https://github.com/waterhomie/examiner-victoria/pull/61) and, according to the project owner, deployed at <https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/>. The service name and CloudBase configuration remain to be confirmed. The previously known adaptive smoke-test failure was fixed through [PR #62](https://github.com/waterhomie/examiner-victoria/pull/62); the full backend smoke test now passes. The original implementation branch was `v4/coach-ui` (based on `main` @ `5af1cee`).
 
 ## 1. What V4 is
 
@@ -140,21 +136,20 @@ The fake LLM returns fixed corrections such as "I very like" → "I really
 like", "I am work" → "I work" and "people is" → "people are". Typing those
 phrases is the easiest way to see the review screen's marks.
 
-## 7. Test status (at handoff)
+## 7. Test status
 
 | Check | Result |
 | --- | --- |
 | `python -m backend.answer_feedback_test` | 9 tests OK |
-| `python -m backend.smoke_test` | **1 pre-existing failure:** `adaptive_feedback_test.test_refresh_toggle_repeated_answer_and_system_copy`. It reproduces on the untouched `main` @ `5af1cee` (verified via `git archive HEAD`), so it is not caused by V4. It aborts `smoke_test.main()` before the FastAPI checks. With that adaptive block skipped, all FastAPI smoke checks plus the new V4 answer-feedback checks pass. |
+| `python -m backend.smoke_test` | Passes in the full Windows project check after [PR #62](https://github.com/waterhomie/examiner-victoria/pull/62) fixed the adaptive copied-answer detection. The earlier failure reproduced on the pre-V4 baseline `main` @ `5af1cee`; it is now resolved. |
 | `pnpm run test:smoke` (frontend) | pass |
 | `pnpm run build` | pass |
 | End-to-end Playwright flow against the fake backend | pass. It covered home → call → exam → recording → marking → review → retake → recap, typed answer, Part 2 prep/speak/review, settings, offline card plus auto-retry, mic denied (WeChat UA), silent recording, desktop split and the home memo. |
-| `scripts/check_project.ps1` | **Updated for V4 but not executed** (no PowerShell in the Linux build environment). Please run it on Windows first. |
+| `scripts/check_project.ps1 -SkipInstall` | Passed on Windows for PR #62, including backend smoke, frontend smoke and production build. |
 
 ## 8. Decisions for the owner / next steps for Codex
 
-1. **Fix or re-baseline** the pre-existing adaptive test failure (section 7)
-   so that `smoke_test.py` runs end to end.
+1. **Completed in [PR #62](https://github.com/waterhomie/examiner-victoria/pull/62):** the adaptive copied-answer detection now accepts the current and legacy natural-version labels, and `smoke_test.py` runs end to end.
 2. **TTS rate limit.** V4 prefetches the next question, so a fast session can
    reach `TTS_RATE_LIMIT_PER_MINUTE=3` per session. Two 429s appeared in the
    scripted fast flow. These are handled gracefully (voice banner, text
@@ -176,8 +171,7 @@ phrases is the easiest way to see the review screen's marks.
    no acoustic scoring (by design).
 9. **STT-suspect marks** (amber "not heard") are styled, but the backend does
    not yet return word confidence.
-10. **Season / "new" tags** for topics need data from the question bank. Only
-    the `QUESTION_BANK_LABEL` is exposed for now.
+10. **Season selection is available.** `/api/practice-options` supplies the default season, available seasons, topic and cue-card categories, and new/retained status for the seasonal collection.
 11. **Visual placeholders.** The Victoria avatar is a monogram gradient and the
     waveform is decorative only (it is not driven by audio levels).
 12. **TTS text** is cut at 280 characters on a sentence end (`fitForSpeech`)
@@ -189,7 +183,7 @@ phrases is the easiest way to see the review screen's marks.
 14. There is no lint configuration in `frontend/`. Consider adding ESLint
     before more contributors join.
 
-## 9. Suggested commit / PR
+## 9. Original suggested commit / PR (historical)
 
 ```text
 feat(v4): coach UI with structured answer feedback
@@ -202,5 +196,4 @@ feat(v4): coach UI with structured answer feedback
 - scripts: V4 check_project rules, local fake backend for UI work
 ```
 
-Open the PR against `main`. Merge only after review and explicit
-authorisation (see `AGENTS.md`).
+The V4 implementation was merged through [PR #61](https://github.com/waterhomie/examiner-victoria/pull/61). The text above is retained as the original handoff's commit summary.

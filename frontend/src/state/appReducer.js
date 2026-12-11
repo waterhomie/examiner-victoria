@@ -105,7 +105,8 @@ export function appReducer(state = initialState, action) {
 
     case ACTIONS.ANSWER_SUCCEEDED: {
       const { data, turn } = action;
-      const turns = [...state.turns, turn].slice(-SAVED_TURNS_LIMIT);
+      const clarification = turn.phase === "part3" && turn.feedback?.kind === "clarification";
+      const turns = clarification ? state.turns : [...state.turns, turn].slice(-SAVED_TURNS_LIMIT);
       const coaching = Boolean(turn.feedback?.coaching);
       const startPrep = Boolean(data.start_prep_timer) || (data.session?.phase === "part2_long" && state.session?.phase !== "part2_long");
       const complete = isSessionComplete(data.session);
@@ -119,7 +120,7 @@ export function appReducer(state = initialState, action) {
         session: data.session,
         turns,
         draftText: "",
-        activeTurnId: turn.id,
+        activeTurnId: clarification ? state.activeTurnId : turn.id,
         nextSpeech: data.spoken_text || "",
         marking: null,
         prepPending: startPrep || (data.session?.phase === "part2_long" && state.prepPending),
