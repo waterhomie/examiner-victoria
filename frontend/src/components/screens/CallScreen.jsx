@@ -42,7 +42,7 @@ function Check({ state, title, detail }) {
   );
 }
 
-export function CallScreen({ state, onCall, onBack }) {
+export function CallScreen({ state, desktop = false, onCall, onBack }) {
   const mic = useMicPermission();
   const health = state.health;
   const type = PRACTICE_TYPES.find((item) => item.value === state.practiceType);
@@ -55,8 +55,36 @@ export function CallScreen({ state, onCall, onBack }) {
   }[mic] ?? "We'll ask when you first answer";
   const netState = !health ? "wait" : health.status === "ok" ? "ok" : "bad";
 
+  const examiner = (
+    <>
+      <Monogram size="lg" speaking={starting} />
+      <h1 className="serif call-name">Clara</h1>
+      <p className="call-sub">Your IELTS speaking examiner</p>
+    </>
+  );
+  const checks = (
+    <>
+      <ul className="checks">
+        <Check state={micState} title={mic === "granted" ? "Microphone ready" : "Microphone"} detail={micDetail} />
+        <Check
+          state={netState}
+          title={netState === "ok" ? "Connection OK" : netState === "bad" ? "Can't reach Clara" : "Checking connection"}
+        />
+        <Check state="tip" title="Turn your volume up" detail="Clara asks every question out loud" />
+      </ul>
+
+      {state.error ? <p className="call-error" role="alert">{state.error.message}</p> : null}
+    </>
+  );
+  const callButton = (
+    <button className="btn call-btn" type="button" onClick={onCall} disabled={starting} data-testid="call-button">
+      <Icon name="phone" />
+      {starting ? "Calling…" : "Call Clara"}
+    </button>
+  );
+
   return (
-    <main className="screen ink call" data-testid="call-screen">
+    <main className={desktop ? "screen ink call call-desktop" : "screen ink call"} data-testid="call-screen">
       <header className="bar">
         <button className="icon-btn" type="button" onClick={onBack} aria-label="Back" disabled={starting}>
           <Icon name="back" />
@@ -65,29 +93,21 @@ export function CallScreen({ state, onCall, onBack }) {
         <span className="icon-btn-spacer" />
       </header>
 
-      <div className="call-body">
-        <Monogram size="lg" speaking={starting} />
-        <h1 className="serif call-name">Clara</h1>
-        <p className="call-sub">Your IELTS speaking examiner</p>
-
-        <ul className="checks">
-          <Check state={micState} title={mic === "granted" ? "Microphone ready" : "Microphone"} detail={micDetail} />
-          <Check
-            state={netState}
-            title={netState === "ok" ? "Connection OK" : netState === "bad" ? "Can't reach Clara" : "Checking connection"}
-          />
-          <Check state="tip" title="Turn your volume up" detail="Clara asks every question out loud" />
-        </ul>
-
-        {state.error ? <p className="call-error" role="alert">{state.error.message}</p> : null}
-      </div>
-
-      <footer className="cta">
-        <button className="btn call-btn" type="button" onClick={onCall} disabled={starting} data-testid="call-button">
-          <Icon name="phone" />
-          {starting ? "Calling…" : "Call Clara"}
-        </button>
-      </footer>
+      {desktop ? (
+        <div className="desk-call-grid">
+          <div className="desk-call-examiner">{examiner}</div>
+          <section className="desk-call-setup" aria-labelledby="ready-to-speak">
+            <h2 id="ready-to-speak" className="serif">Ready to speak?</h2>
+            {checks}
+            {callButton}
+          </section>
+        </div>
+      ) : (
+        <>
+          <div className="call-body">{examiner}{checks}</div>
+          <footer className="cta">{callButton}</footer>
+        </>
+      )}
     </main>
   );
 }

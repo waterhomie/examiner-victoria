@@ -26,7 +26,7 @@ function SessionTrend({ turns }) {
   );
 }
 
-export function RecapScreen({ state, onRetry, onHome, onDownload, onListen }) {
+export function RecapScreen({ state, desktop = false, onRetry, onHome, onDownload, onListen }) {
   const { report, reportStatus, turns } = state;
   const parsed = useMemo(() => parseReport(report), [report]);
   const phrases = useMemo(() => {
@@ -35,9 +35,11 @@ export function RecapScreen({ state, onRetry, onHome, onDownload, onListen }) {
     return [...new Set([...fromTurns, ...fromReport])].slice(0, 6);
   }, [parsed.examples, turns]);
 
+  const layout = desktop ? " recap-desktop" : "";
+
   if (reportStatus === "loading" || (reportStatus === "idle" && !report)) {
     return (
-      <main className="screen ink recap-loading" data-testid="recap-loading">
+      <main className={"screen ink recap-loading" + layout} data-testid="recap-loading">
         <div className="call-body">
           <div className="spinner" aria-hidden="true" />
           <h1 className="serif call-name">Writing your recap…</h1>
@@ -49,7 +51,7 @@ export function RecapScreen({ state, onRetry, onHome, onDownload, onListen }) {
 
   if (reportStatus === "failed" && !report) {
     return (
-      <main className="screen paper recap" data-testid="recap-failed">
+      <main className={"screen paper recap" + layout} data-testid="recap-failed">
         <div className="paper-scroll">
           <h2 className="serif review-question">We couldn't make your recap.</h2>
           <p className="hint">Your answers are still saved on this device.</p>
@@ -63,7 +65,7 @@ export function RecapScreen({ state, onRetry, onHome, onDownload, onListen }) {
   }
 
   return (
-    <main className="screen paper recap" data-testid="recap-screen">
+    <main className={"screen paper recap" + layout} data-testid="recap-screen">
       <div className="paper-scroll recap-scroll">
         <section className="recap-hero ink">
           <p className="kicker">ONE THING TO FIX TODAY</p>

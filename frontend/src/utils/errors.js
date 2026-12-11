@@ -10,14 +10,19 @@ export const ERROR_KINDS = {
   SILENT: "silent",
   VOICE: "voice",
   OFFLINE: "offline",
+  REPORT: "report",
+  TIMEOUT: "timeout",
+  CONNECTION: "connection",
   SUBMISSION_INTERRUPTED: "submission_interrupted",
   GENERIC: "generic",
 };
 
-export function isNetworkError(error) {
-  const message = String(error?.message || error || "");
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
-  return /not reachable|network|failed to fetch|load failed|timed out|waking up/i.test(message);
+export function connectionErrorKind(error) {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return ERROR_KINDS.OFFLINE;
+  const message = String(error?.message || "");
+  if (error?.name === "TimeoutError" || [408, 504].includes(error?.status) || /timed? ?out/i.test(message)) return ERROR_KINDS.TIMEOUT;
+  if (/not reachable|network|failed to fetch|load failed/i.test(message)) return ERROR_KINDS.CONNECTION;
+  return null;
 }
 
 export function transcriptionRecovery(error) {
@@ -41,9 +46,9 @@ export function transcriptionRecovery(error) {
   if (/microphone|permission|notallowed|denied|secure HTTPS|secure context|local network HTTP/i.test(message)) {
     return { kind: ERROR_KINDS.MIC, message: friendlyError(error, "Microphone access needed."), retryAudio: false };
   }
-  if (status >= 500 || /transcription|not reachable|timed out|network|failed to fetch|load failed|waking up/i.test(message)) {
+  if (status >= 500 || connectionErrorKind(error) || /transcription/i.test(message)) {
     return {
-      kind: isNetworkError(error) ? ERROR_KINDS.OFFLINE : ERROR_KINDS.GENERIC,
+      kind: connectionErrorKind(error) || ERROR_KINDS.GENERIC,
       message: "We couldn't send your recording. Your audio is still here.",
       retryAudio: true,
     };

@@ -101,11 +101,11 @@ export function reviewableTurnsForProgress({ session, turns = [], trainingMode }
   const reviewable = {};
   if (phase === "part1") {
     turns.filter((turn) => turn.phase === "part1" && turn.feedback?.coaching).forEach((turn, index) => {
-      if (index + 1 < current) reviewable[index + 1] = turn;
+      if (index + 1 < current) reviewable[index + 1] = [turn];
     });
   } else if (phase === "part2_followup" && current > 1) {
-    const longTurn = turns.filter((turn) => turn.phase === "part2_long" && turn.feedback?.coaching).at(-1);
-    if (longTurn) reviewable[1] = longTurn;
+    const longTurns = turns.filter((turn) => turn.phase === "part2_long" && turn.feedback?.coaching);
+    if (longTurns.length) reviewable[1] = longTurns;
   } else if (phase === "part3") {
     const part3Turns = turns.filter((turn) => turn.phase === "part3" && turn.feedback?.coaching);
     const history = session.part3_history || [];
@@ -113,7 +113,7 @@ export function reviewableTurnsForProgress({ session, turns = [], trainingMode }
     history.forEach((item, index) => {
       const match = part3Turns.findIndex((turn, turnIndex) => turnIndex >= cursor && turn.answer === item.answer);
       if (match >= 0) {
-        if (index + 1 < current) reviewable[index + 1] = part3Turns[match];
+        if (index + 1 < current) reviewable[index + 1] = [part3Turns[match]];
         cursor = match + 1;
       }
     });

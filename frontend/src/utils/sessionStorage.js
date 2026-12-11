@@ -2,20 +2,20 @@ import { SCREENS } from "../state/initialState.js";
 
 export function buildSessionSnapshot({
   session, turns, trainingMode, practiceType, report, screen, activeTurnId,
-  marking, busy, pendingAnswer, draftText, retake, sheet, nextSpeech,
+  marking, busy, pendingAnswer, draftText, retake, sheet, nextSpeech, prepEndsAt, part2Started, prepPending,
 }) {
   // Once Send is clicked, keep the text until the server reply is saved.
   const inFlight = busy === "sending" && marking?.transcript
     ? { answer: marking.transcript, source: marking.source, duration: marking.duration }
     : null;
-  const reviewing = screen === SCREENS.REVIEW || screen === SCREENS.RETAKE
-    || (screen === SCREENS.MARKING && (marking?.step === "audio" || marking?.step === "ready"));
+  const reviewing = screen === SCREENS.REVIEW || screen === SCREENS.RETAKE;
   return {
-    session, turns, trainingMode, practiceType, report, nextSpeech,
-    reviewTurnId: reviewing ? activeTurnId : null,
+    session, turns, trainingMode, practiceType, report, nextSpeech, prepEndsAt, part2Started, prepPending, retake,
+    atRecap: screen === SCREENS.RECAP,
+    reviewTurnId: retake?.turnId || (reviewing ? activeTurnId : null),
     pendingAnswer: inFlight || pendingAnswer,
-    draftText: retake ? "" : draftText,
-    draftOpen: !retake && Boolean(draftText) && sheet === "type",
+    draftText,
+    draftOpen: sheet === "type",
   };
 }
 

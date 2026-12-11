@@ -7,13 +7,14 @@ import { readFileSync } from "node:fs";
 
 import { fetchRuntimeDiagnostics, healthCheck, sendAnswer, sendTelemetryEvent, synthesizeSpeech, TTS_TIMEOUT_MS } from "./src/api.js";
 import { browserSpeechTranscriptionIsSupported } from "./src/browserSpeechTranscriber.js";
+import { createAnswerRecorder } from "./src/recorder.js";
 import { STORAGE_KEY } from "./src/config/appConfig.js";
 import {
   answerFailed,
   answerSending,
   answerSucceeded,
+  cueCardShown,
   goHome,
-  markingStep,
   nextQuestion,
   patch,
   restored,
@@ -28,7 +29,7 @@ import { appReducer } from "./src/state/appReducer.js";
 import { initialState, SCREENS } from "./src/state/initialState.js";
 import { ERROR_KINDS, friendlyError, INVALID_ANSWER_MESSAGE, transcriptionRecovery, VOICE_UNAVAILABLE_MESSAGE } from "./src/utils/errors.js";
 import { endSessionPlan } from "./src/utils/endSession.js";
-import { compareRetake, hasMarks, retakeHeadline, topFix, transcriptSegments, verdictChips } from "./src/utils/feedbackView.js";
+import { compareRetake, hasMarks, topFix, transcriptSegments, verdictChips } from "./src/utils/feedbackView.js";
 import { parseReport } from "./src/utils/reportView.js";
 import { buildSessionSnapshot, loadSavedSession, saveSessionSnapshot } from "./src/utils/sessionStorage.js";
 import { analyzeUserAgent, buildDiagnosticCopyText } from "./src/utils/runtimeDiagnostics.js";
@@ -107,7 +108,10 @@ function assertSessionView() {
 function assertProgressReview() {
   const savedTurn = { id: "q1", phase: "part1", answer: "I like music.", feedback: { coaching: true } };
   const currentSession = session({ part1_index: 2 });
-  assert.equal(reviewableTurnsForProgress({ session: currentSession, turns: [savedTurn], trainingMode: "practice" })[1], savedTurn);
+  assert.deepEqual(reviewableTurnsForProgress({ session: currentSession, turns: [savedTurn], trainingMode: "practice" })[1], [savedTurn]);
+  const longTurns = ["main", "continuation"].map((id) => ({ ...savedTurn, id, phase: "part2_long" }));
+  const followup = { session: session({ phase: "part2_followup" }), turns: [savedTurn, ...longTurns], trainingMode: "practice" };
+  assert.deepEqual(reviewableTurnsForProgress(followup)[1], longTurns);
   assert.deepEqual(reviewableTurnsForProgress({ session: currentSession, turns: [savedTurn], trainingMode: "mock" }), {});
   assert.equal(progressReviewDisabled({ recording: true, transcribing: false, busy: "", retake: null }), true);
 }
@@ -142,12 +146,21 @@ function assertFeedbackView() {
   assert.deepEqual(formatted.filter((segment) => segment.type === "ins").map((segment) => segment.text),
     ["It’s", ", but I don’t like it."]);
   // Retake compares locally and never invents improvements.
-  const turn = { answer, duration: 4, feedback: PRACTICE_FEEDBACK };
-  const better = compareRetake(turn, { text: "I really like pop music because it is fun.", duration: 6 });
-  assert.equal(better.improvedCount, 3);
-  assert.match(retakeHeadline(better), /everything right/);
-  const same = compareRetake(turn, { text: "Um I very like pop.", duration: 3 });
-  assert.equal(same.improvedCount, 0);
+  const turn = { answer, source: "audio", duration: 4, feedback: PRACTICE_FEEDBACK };
+  const better = compareRetake(turn, { text: "I really like pop music.", source: "audio", duration: 3 });
+  assert.equal(better.rows[0].improved, true);
+  assert.match(better.headline, /used the suggested phrase/);
+  assert.ok(better.rows.some((row) => row.key === "hesitations"));
+  const repeated = compareRetake(turn, { text: answer + " " + answer, source: "text" });
+  assert.deepEqual(repeated.rows.map((row) => row.key), ["fix", "length"]);
+  assert.ok(repeated.rows.every((row) => !row.improved));
+  assert.match(repeated.headline, /original phrase/);
+  const checkPhrase = (quote, replacement, text) => compareRetake({
+    ...turn, feedback: { coaching: true, correction: { quote, replacement } },
+  }, { source: "text", text }).rows[0].improved;
+  assert.equal(checkPhrase("are tend to", "tend to", "They are tend to buy it."), false);
+  assert.equal(checkPhrase("I play", "I play chess", "I play chess."), true);
+  assert.equal(checkPhrase("I play", "I play chess", "I play chess. I play."), false);
 }
 
 function assertReportParsing() {
@@ -180,14 +193,12 @@ function assertReducerFlow() {
   assert.equal(state.screen, SCREENS.EXAM);
   state = appReducer(state, answerSending({ question: "Do you like music?", phase: "part1", transcript: "I very like it.", source: "audio", duration: 4 }));
   assert.equal(state.screen, SCREENS.MARKING);
-  assert.equal(state.marking.step, "marking");
+  assert.equal(state.marking.source, "audio");
   const next = session({ part1_index: 2, current_question: "When do you listen?" });
   const turn = { id: "t1", question: "Do you like music?", phase: "part1", answer: "I very like it.", source: "audio", duration: 4, feedback: PRACTICE_FEEDBACK, retakes: [] };
   state = appReducer(state, answerSucceeded({ session: next, spoken_text: "When do you listen?", feedback: PRACTICE_FEEDBACK }, turn));
-  assert.equal(state.marking.step, "audio");
+  assert.equal(state.marking, null);
   assert.equal(state.nextSpeech, "When do you listen?");
-  state = appReducer(state, markingStep("ready"));
-  state = appReducer(state, markingStep("done"));
   assert.equal(state.screen, SCREENS.REVIEW);
   const beforeEarlyReport = state.session;
   state = appReducer(state, reportRequested());
@@ -196,10 +207,11 @@ function assertReducerFlow() {
   assert.equal(state.session, beforeEarlyReport, "report failure keeps submitted answers");
   state = appReducer(state, retakeStarted("t1"));
   assert.equal(state.screen, SCREENS.EXAM);
-  state = appReducer(state, retakeDone("t1", "I really like it.", 3));
+  state = appReducer(state, retakeDone("t1", "I really like it.", null, "text"));
   assert.equal(state.screen, SCREENS.RETAKE);
   assert.equal(state.session.part1_index, 2, "retake must not advance the session");
-  assert.equal(state.turns[0].retakes.length, 1);
+  assert.equal(state.turns[0].retakes[0].source, "text");
+  assert.equal(state.retake.source, "text");
   state = appReducer(state, nextQuestion());
   assert.equal(state.screen, SCREENS.EXAM);
 
@@ -221,7 +233,12 @@ function assertReducerFlow() {
 
   // Part 2 prep starts when the long turn begins.
   const p2 = appReducer(initialState, sessionStarted(session({ phase: "part2_long" })));
-  assert.ok(p2.prepEndsAt > Date.now());
+  assert.equal(p2.prepEndsAt, null);
+  assert.equal(p2.prepPending, true);
+  const shown = { ...cueCardShown(), now: 10000 };
+  const preparing = appReducer(p2, shown);
+  assert.equal(preparing.prepEndsAt, 70000);
+  assert.equal(appReducer(preparing, { ...shown, now: 50000 }), preparing);
 
   // Restore keeps the client-held session (incl. adaptive profile) untouched.
   const profile = { version: 1, state: "guided", observations: [], last_processed_answer_index: 3 };
@@ -245,6 +262,20 @@ function assertRefreshRecovery() {
     return appReducer(initialState, restored(loadSavedSession(STORAGE_KEY)));
   };
   const started = appReducer(initialState, sessionStarted(session()));
+  const p2 = appReducer(initialState, sessionStarted(session({ phase: "part2_long" })));
+  assert.equal(reload(p2).prepPending, true);
+  const preparing = appReducer(p2, cueCardShown());
+  assert.equal(reload(preparing).prepEndsAt, preparing.prepEndsAt);
+  assert.equal(reload(preparing).prepPending, false);
+  assert.equal(reload({ ...p2, prepEndsAt: Date.now() - 1 }).prepEndsAt, null);
+  assert.equal(reload({ ...p2, part2Started: true }).prepEndsAt, null);
+  for (const savedSession of [started.session, session({ phase: "complete", test_active: false })]) {
+    const recap = { ...started, session: savedSession, screen: SCREENS.RECAP };
+    assert.equal(reload(recap).reportStatus, "failed", "an interrupted recap offers a retry");
+    const ready = reload({ ...recap, report: "Saved report" });
+    assert.equal(ready.screen, SCREENS.RECAP);
+    assert.equal(ready.report, "Saved report");
+  }
   const draftText = "A half-written answer";
   const drafting = appReducer(started, patch({ draftText, sheet: "type" }));
   const restoredDraft = reload(drafting);
@@ -270,6 +301,15 @@ function assertRefreshRecovery() {
   assert.equal(restoredReview.turns[0].answer, draftText);
   assert.equal(restoredReview.pendingAnswer, null);
   assert.equal(restoredReview.draftText, "");
+  for (const current of [saved.session, session({ phase: "complete", test_active: false })]) {
+    const retaking = appReducer({ ...saved, session: current }, retakeStarted(turn.id));
+    const resumed = reload({ ...retaking, draftText: "Trying again", sheet: "type" });
+    assert.equal(resumed.screen, SCREENS.EXAM);
+    assert.equal(resumed.retake.turnId, turn.id);
+    assert.equal(resumed.draftText, "Trying again");
+    assert.equal(resumed.sheet, "type");
+    assert.equal(reload(appReducer(resumed, retakeDone(turn.id, "Done", null, "text"))).screen, SCREENS.RETAKE);
+  }
   assert.equal(appReducer(restoredReview, nextQuestion()).screen, SCREENS.EXAM);
 }
 
@@ -302,7 +342,11 @@ async function assertApiErrorMapping() {
   assert.equal(transcriptionRecovery(new Error("Clearly silent recording.")).kind, ERROR_KINDS.SILENT);
   assert.equal(transcriptionRecovery(new Error("Microphone permission denied")).kind, ERROR_KINDS.MIC);
   assert.equal(transcriptionRecovery(Object.assign(new Error("Audio transcription is temporarily unavailable"), { status: 502 })).retryAudio, true);
-  assert.equal(transcriptionRecovery(new Error("Clara's server is not reachable")).kind, ERROR_KINDS.OFFLINE);
+  assert.equal(transcriptionRecovery(new Error("Clara's server is not reachable")).kind, ERROR_KINDS.CONNECTION);
+  assert.equal(transcriptionRecovery(new Error("Request timed out")).kind, ERROR_KINDS.TIMEOUT);
+  setNavigator({ onLine: false });
+  assert.equal(transcriptionRecovery(new Error("Failed to fetch")).kind, ERROR_KINDS.OFFLINE);
+  setNavigator({ onLine: true });
   assert.equal(transcriptionRecovery(Object.assign(new Error("Too many requests"), { status: 429 })).retryAudio, false);
   assert.equal(friendlyError(new Error(INVALID_ANSWER_MESSAGE), "fallback"), INVALID_ANSWER_MESSAGE);
 
@@ -335,6 +379,29 @@ function assertBrowserGuards() {
   assert.doesNotMatch(copy, /secret-token/);
 }
 
+async function assertLateMicrophonePermission() {
+  for (const platform of ["Win32", "iPhone"]) {
+    installWindow();
+    window.isSecureContext = true;
+    window.MediaRecorder = class {};
+    let grantPermission;
+    setNavigator({ platform, userAgent: platform, mediaDevices: {
+      getUserMedia: () => new Promise((resolve) => { grantPermission = resolve; }),
+    } });
+    const controller = new AbortController();
+    const recorder = createAnswerRecorder();
+    const starting = recorder.start(controller.signal);
+    controller.abort();
+    recorder.cleanup();
+    let stopped = false;
+    grantPermission({ getTracks: () => [{ stop: () => { stopped = true; } }] });
+    await assert.rejects(starting, { name: "AbortError" });
+    assert.equal(stopped, true, platform + " releases a late microphone stream");
+    assert.equal(recorder.recording, false);
+  }
+}
+
+await assertLateMicrophonePermission();
 await assertApiErrorMapping();
 assertProductMetadata();
 assertSessionView();

@@ -10,7 +10,7 @@ import {
 } from "./hooks/useBrowserEffects.js";
 import { useExamController } from "./hooks/useExamController.js";
 import { useSpeechPlayback } from "./hooks/useSpeechPlayback.js";
-import { patch, restored, setError } from "./state/actions.js";
+import { cueCardShown, patch, restored, setError } from "./state/actions.js";
 import { appReducer } from "./state/appReducer.js";
 import { initialState, SCREENS } from "./state/initialState.js";
 import { ErrorCard, VoiceBanner } from "./components/ErrorCard.jsx";
@@ -35,14 +35,16 @@ export default function App() {
   const [state, dispatch] = useReducer(appReducer, initialState);
   const [memo, setMemo] = useState(() => loadMemo(MEMO_KEY));
   const [reviewSelection, setReviewSelection] = useState(null);
+  const [feedbackHidden, setFeedbackHidden] = useState(false);
   const [resume, setResume] = useState(() => {
     const saved = loadSavedSession(STORAGE_KEY);
-    return saved?.session && (saved.reviewTurnId || !isSessionComplete(saved.session)) ? saved : null;
+    return saved?.session ? saved : null;
   });
   const desktop = useMediaQuery(DESKTOP_QUERY);
   const online = useOnlineStatus();
   const environment = useMemo(() => getPageEnvironment(), []);
-  const captionsOn = state.captions ?? state.trainingMode === "practice";
+  const mock = state.trainingMode === "mock";
+  const captionsOn = !mock && (state.captions ?? true);
   const controllerRef = useRef(null);
 
   useFrontendErrorTelemetry();
@@ -54,7 +56,7 @@ export default function App() {
 
   const onTranscribed = useCallback(async (text, duration) => {
     if (state.retake && !state.retake.text) {
-      controllerRef.current?.finishRetake(text, duration);
+      controllerRef.current?.finishRetake(text, duration, "audio");
       return;
     }
     await controllerRef.current?.submitAnswer(text, "audio", duration);
@@ -64,10 +66,14 @@ export default function App() {
     dispatch(setError({ kind: recovery.kind, message: recovery.message, canRetry: recovery.canRetry }));
   }, []);
 
+  const retakeTurn = state.turns.find((turn) => turn.id === state.retake?.turnId);
+  const recordingPhase = retakeTurn?.phase ?? state.session?.phase;
   const recorder = useAnswerRecording({
+    session: state.session,
+    retakeTurnId: state.retake?.turnId,
     onTranscribed,
     onError: onRecordingError,
-    maxSeconds: state.session?.phase === "part2_long" ? PART2_MAX_SECONDS : 0,
+    maxSeconds: recordingPhase === "part2_long" ? PART2_MAX_SECONDS : 0,
   });
 
   const controller = useExamController({ state, dispatch, speech, recordingReset: recorder.resetRecording });
@@ -88,6 +94,8 @@ export default function App() {
     setReviewSelection(null);
   }, [state.screen, state.session?.phase, state.session?.session_id]);
 
+  useEffect(() => setFeedbackHidden(false), [state.session?.session_id]);
+
   // Load health + practice options once.
   useEffect(() => {
     void controller.loadBackendStatus();
@@ -100,18 +108,18 @@ export default function App() {
     saveSessionSnapshot(STORAGE_KEY, buildSessionSnapshot(state));
   }, [state.session, state.turns, state.trainingMode, state.practiceType, state.report, state.screen,
     state.activeTurnId, state.marking, state.busy, state.pendingAnswer, state.draftText,
-    state.retake, state.sheet, state.nextSpeech]);
+    state.retake, state.sheet, state.nextSpeech, state.prepEndsAt, state.part2Started, state.prepPending]);
 
   // Offline: auto-retry the saved answer when the connection comes back.
   useEffect(() => {
     if (!online) return;
-    if (state.pendingAnswer && state.busy !== "sending" && state.error?.kind !== ERROR_KINDS.SUBMISSION_INTERRUPTED) controller.retryPending();
+    if (state.pendingAnswer && state.busy !== "sending" && state.error?.kind === ERROR_KINDS.OFFLINE) controller.retryPending();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [online]);
 
   // Desktop: the review lives in the right pane, so move on at once.
   useEffect(() => {
-    if (desktop && state.screen === SCREENS.REVIEW) controller.goNext();
+    if (desktop && state.screen === SCREENS.REVIEW && !isSessionComplete(state.session)) controller.goNext();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [desktop, state.screen]);
 
@@ -127,10 +135,11 @@ export default function App() {
   }, [clearError, recorder, speech]);
 
   const toggleMic = useCallback(() => {
-    if (recorder.recording) void recorder.stop();
+    if (recorder.starting || recorder.recording) void recorder.stop();
     else void startMic();
   }, [recorder, startMic]);
 
+  const onCueCardShown = useCallback(() => dispatch(cueCardShown()), []);
   const startPart2 = useCallback(() => {
     dispatch(patch({ part2Started: true, prepEndsAt: null }));
     void startMic();
@@ -138,38 +147,43 @@ export default function App() {
 
   const sendTyped = useCallback((text) => {
     closeSheet();
-    if (state.retake && !state.retake.text) controller.finishRetake(text, null);
+    if (state.retake && !state.retake.text) controller.finishRetake(text, null, "text");
     else void controller.submitAnswer(text, "text", null);
   }, [closeSheet, controller, state.retake]);
 
   const inExam = SESSION_SCREENS.has(state.screen) && Boolean(state.session);
   useHoldToTalk({
-    enabled: desktop && inExam && !state.sheet && !state.error && !reviewSelection && state.busy !== "sending",
+    enabled: desktop && state.screen === SCREENS.EXAM && inExam && (!isSessionComplete(state.session) || Boolean(state.retake))
+      && !state.sheet && !state.error && !reviewSelection && state.busy !== "sending",
     onPress: () => {
-      if (!recorder.recording && !recorder.transcribing) {
-        if (state.session?.phase === "part2_long") dispatch(patch({ part2Started: true, prepEndsAt: null }));
+      if (!recorder.starting && !recorder.recording && !recorder.transcribing) {
+        if (!state.retake && state.session?.phase === "part2_long") dispatch(patch({ part2Started: true, prepEndsAt: null }));
         void startMic();
+        return true;
       }
+      return false;
     },
-    onRelease: () => {
-      if (recorder.recording) void recorder.stop();
-    },
+    onRelease: recorder.stop,
   });
 
-  const activeTurn = state.turns.find((turn) => turn.id === state.activeTurnId) || null;
+  const activeTurn = state.turns.find((turn) => turn.id === state.activeTurnId)
+    || (desktop ? state.turns.findLast((turn) => turn.feedback?.coaching) : null);
   const activeIndex = activeTurn ? state.turns.indexOf(activeTurn) + 1 : 0;
-  const retakeTurn = state.retake ? state.turns.find((turn) => turn.id === state.retake.turnId) : null;
   const complete = isSessionComplete(state.session);
   const endPlan = endSessionPlan(state.trainingMode, state.session);
   const reviewableTurns = reviewableTurnsForProgress({ session: state.session, turns: state.turns, trainingMode: state.trainingMode });
-  const reviewDisabled = progressReviewDisabled({ recording: recorder.recording, transcribing: recorder.transcribing, busy: state.busy, retake: state.retake, marking: state.marking });
-  const reviewedTurn = state.turns.find((turn) => turn.id === reviewSelection?.turnId) || null;
+  const reviewDisabled = progressReviewDisabled({ recording: recorder.starting || recorder.recording, transcribing: recorder.transcribing, busy: state.busy, retake: state.retake, marking: state.marking });
+  const reviewedTurns = reviewableTurns[reviewSelection];
 
   const goHome = useCallback(() => {
+    if (state.reportStatus === "failed" && state.session) {
+      setResume(buildSessionSnapshot(state));
+    } else {
+      clearSavedSession(STORAGE_KEY);
+      setResume(null);
+    }
     controller.resetSession();
-    clearSavedSession(STORAGE_KEY);
-    setResume(null);
-  }, [controller]);
+  }, [controller, state]);
 
   const confirmEnd = useCallback((options) => {
     if (controller.endSession(options) === "home") {
@@ -178,6 +192,16 @@ export default function App() {
     }
   }, [controller]);
 
+  const typeEditor = state.sheet === "type" ? (
+    <TypeSheet
+      question={retakeTurn && !state.retake?.text ? retakeTurn.question : displayQuestion(state.session)}
+      text={state.draftText}
+      onTextChange={(draftText) => dispatch(patch({ draftText }))}
+      onSend={sendTyped}
+      onClose={closeSheet}
+      inline={desktop}
+    />
+  ) : null;
   const exam = (
     <ExamScreen
       state={{ ...state, retake: state.retake && !state.retake.text ? state.retake : null }}
@@ -185,17 +209,19 @@ export default function App() {
       speechState={speech.speechState}
       captionsOn={captionsOn}
       desktop={desktop}
+      editor={desktop ? typeEditor : null}
+      onShowFeedback={desktop && !mock && feedbackHidden && !complete ? () => setFeedbackHidden(false) : undefined}
       onToggleMic={toggleMic}
       onReplay={controller.replayQuestion}
       onType={() => openSheet("type")}
       onOpenSettings={() => openSheet("settings")}
       onStartPart2={startPart2}
+      onCueCardShown={onCueCardShown}
       onCancelRetake={controller.cancelRetake}
       reviewableTurns={reviewableTurns}
       reviewDisabled={reviewDisabled}
       onSelectTurn={(position) => {
-        const turn = reviewableTurns[position];
-        if (!reviewDisabled && turn) setReviewSelection({ turnId: turn.id, position });
+        if (!reviewDisabled && reviewableTurns[position]) setReviewSelection(position);
       }}
     />
   );
@@ -204,48 +230,64 @@ export default function App() {
   if (state.screen === SCREENS.HOME || (!state.session && state.screen !== SCREENS.CALL)) {
     content = (
       <HomeScreen
+        desktop={desktop}
         state={state}
         memo={memo}
         resume={resume}
+        onRetryBank={controller.loadQuestionBank}
         onChange={(values) => dispatch(patch(values))}
         onStart={() => dispatch(patch({ screen: SCREENS.CALL, error: null }))}
         onResume={() => {
           dispatch(restored(resume));
+          if (resume.atRecap && !resume.report) void controller.requestReportFor(resume.session);
           setResume(null);
         }}
         onOpenSettings={() => openSheet("settings")}
       />
     );
   } else if (state.screen === SCREENS.CALL) {
-    content = <CallScreen state={state} onCall={controller.startCall} onBack={() => dispatch(patch({ screen: SCREENS.HOME, error: null }))} />;
+    content = <CallScreen desktop={desktop} state={state} onCall={controller.startCall} onBack={() => dispatch(patch({ screen: SCREENS.HOME, error: null }))} />;
   } else if (state.screen === SCREENS.RECAP) {
     content = (
       <RecapScreen
+        desktop={desktop}
         state={state}
-        onRetry={controller.requestReport}
+        onRetry={() => controller.requestReportFor(state.session)}
         onHome={goHome}
         onDownload={controller.downloadRecord}
         onListen={controller.listen}
       />
     );
+  } else if (desktop && mock) {
+    content = <div className="desk desk-mock">{exam}</div>;
   } else if (desktop) {
     let right;
-    if (state.marking) right = <MarkingScreen marking={state.marking} turn={activeTurn} />;
+    if (state.marking) right = <MarkingScreen marking={state.marking} />;
     else if (state.retake?.text && retakeTurn) {
       right = <RetakeScreen turn={retakeTurn} retake={state.retake} complete={complete} embedded onTryAgain={() => controller.startRetake(retakeTurn.id)} onNext={controller.goNext} />;
     } else if (activeTurn?.feedback?.coaching) {
-      right = <ReviewScreen turn={activeTurn} index={activeIndex} complete={complete} embedded onRetake={() => controller.startRetake(activeTurn.id)} onListen={controller.listen} onEnd={() => openSheet("end")} busy={state.busy} />;
+      right = <ReviewScreen turn={activeTurn} index={activeIndex} complete={complete} embedded
+        onHide={complete ? undefined : () => setFeedbackHidden(true)}
+        onNext={controller.goNext}
+        retakeDisabled={reviewDisabled || state.sheet === "type"}
+        onRetake={() => controller.startRetake(activeTurn.id)} onListen={controller.listen} onEnd={() => openSheet("end")} busy={state.busy} />;
     } else {
       right = (
         <main className="screen paper desk-empty">
           <p className="kicker">REVIEW</p>
-          <p className="serif">{state.trainingMode === "mock" ? "Mock test: feedback comes at the end." : "Your feedback will appear here after each answer."}</p>
+          <p className="serif">Your feedback will appear here after each answer.</p>
         </main>
       );
     }
-    content = <div className="desk">{exam}{right}</div>;
+    const showFeedback = !feedbackHidden || complete;
+    content = (
+      <div className={"desk" + (showFeedback ? "" : " is-feedback-hidden")}>
+        {exam}
+        {showFeedback ? <aside className="desk-feedback" aria-label="Answer feedback">{right}</aside> : null}
+      </div>
+    );
   } else if (state.screen === SCREENS.MARKING) {
-    content = <MarkingScreen marking={state.marking} turn={activeTurn} />;
+    content = <MarkingScreen marking={state.marking} />;
   } else if (state.screen === SCREENS.REVIEW) {
     content = (
       <ReviewScreen
@@ -279,8 +321,8 @@ export default function App() {
     <div className={`app${desktop ? " is-desktop" : ""}`}>
       {content}
 
-      {state.screen === SCREENS.EXAM && reviewedTurn ? (
-        <ReadOnlyReviewSheet turn={reviewedTurn} index={reviewSelection.position} onClose={() => setReviewSelection(null)} />
+      {state.screen === SCREENS.EXAM && reviewedTurns ? (
+        <ReadOnlyReviewSheet turns={reviewedTurns} index={reviewSelection} onClose={() => setReviewSelection(null)} />
       ) : null}
 
       {inExam ? (
@@ -297,6 +339,7 @@ export default function App() {
       {showErrorCard ? (
         <ErrorCard
           error={state.error}
+          onRetryReport={() => controller.requestReportFor(state.session, state.screen)}
           isWeChat={environment.isWeChat}
           playbackUrl={recorder.lastRecordingUrl}
           canRetryAudio={recorder.canRetry}
@@ -319,15 +362,7 @@ export default function App() {
         />
       ) : null}
 
-      {state.sheet === "type" ? (
-        <TypeSheet
-          question={retakeTurn && !state.retake?.text ? retakeTurn.question : displayQuestion(state.session)}
-          text={state.draftText}
-          onTextChange={(draftText) => dispatch(patch({ draftText }))}
-          onSend={sendTyped}
-          onClose={closeSheet}
-        />
-      ) : null}
+      {!desktop ? typeEditor : null}
       {state.sheet === "settings" ? (
         <SettingsSheet
           state={state}

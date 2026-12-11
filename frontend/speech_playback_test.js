@@ -8,7 +8,7 @@ const source = readFileSync(new URL("./src/hooks/useSpeechPlayback.js", import.m
   .replace(/^import .*;\r?\n/gm, "")
   .replace("export function useSpeechPlayback", "function useSpeechPlayback");
 
-function createPlaybackHarness() {
+function createPlaybackHarness({ sound = false, synthesise } = {}) {
   const slots = [];
   const requests = [];
   const errors = [];
@@ -55,12 +55,12 @@ function createPlaybackHarness() {
     isLikelyIOSDevice: () => true,
     speechCacheKey: (text) => text,
     sendTelemetryEvent() {},
-    synthesizeSpeech: async (text) => { requests.push(text); return { size: 10 }; },
+    synthesizeSpeech: async (text) => { requests.push(text); return synthesise ? synthesise(text) : { size: 10 }; },
     VOICE_UNAVAILABLE_MESSAGE: "Voice unavailable",
   });
   return {
     requests, played, errors,
-    render() { cursor = 0; return hook({ audioEnabled: false, onErrorChange: (error) => errors.push(error) }); },
+    render() { cursor = 0; return hook({ audioEnabled: sound, onErrorChange: (error) => errors.push(error) }); },
     resolveUnlock() {
       assert.ok(pendingUnlock, "the silent unlock must not be interrupted by playback cleanup");
       const resolve = pendingUnlock.resolve;
@@ -91,6 +91,22 @@ const naturalText = "I enjoy walking in the park.\nIt helps me relax.";
   assert.equal(h.render().speechState.status, "");
   await h.render().playSpeech(naturalText, "synthetic-session", { manual: true });
   assert.equal(h.requests.length, 1, "replay should reuse the TTS cache");
+}
+
+// A tap on Next shares the prefetch that is still in progress.
+{
+  let finish;
+  const h = createPlaybackHarness({ sound: true, synthesise: () => new Promise((resolve) => { finish = resolve; }) });
+  const player = h.render();
+  const prefetch = player.prefetchSpeech("Next question", "synthetic-session");
+  player.unlockAudio(true);
+  const play = player.playSpeech("Next question", "synthetic-session");
+  h.resolveUnlock();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(h.requests.length, 1);
+  finish({ size: 10 });
+  await Promise.all([prefetch, play]);
+  assert.equal(h.played.length, 1);
 }
 
 // A second tap/recording stop during unlock must cancel the future continuation.

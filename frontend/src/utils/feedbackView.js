@@ -1,3 +1,5 @@
+import { countWords } from "./sessionView.js";
+
 // Turns the backend `feedback` payload (see backend/answer_feedback_service.py)
 // into what the review, retake and recap screens render. Pure functions only.
 //
@@ -150,64 +152,40 @@ export function countHesitations(text) {
 // Retake: compared locally with the first try. The session is NOT advanced
 // and nothing is sent to the coaching model.
 export function compareRetake(turn, retake) {
-  const first = {
-    words: turn.feedback?.word_count ?? countWordsLocal(turn.answer),
-    duration: turn.duration || null,
-    hesitations: turn.feedback?.hesitation_count ?? countHesitations(turn.answer),
-  };
-  const second = {
-    words: countWordsLocal(retake.text),
-    duration: retake.duration || null,
-    hesitations: countHesitations(retake.text),
-  };
   const rows = [];
-  const lengthBetter = second.words > first.words;
-  rows.push({
-    key: "length",
-    label: "Length",
-    first: lengthText(first),
-    second: lengthText(second),
-    improved: lengthBetter,
-  });
-  rows.push({
-    key: "hesitations",
-    label: "Hesitations",
-    first: String(first.hesitations),
-    second: String(second.hesitations),
-    improved: second.hesitations < first.hesitations,
-  });
+  let headline = "Compare your two answers";
   const fix = topFix(turn.feedback);
   if (fix?.to) {
-    const used = includesPhrase(retake.text, fix.to);
-    const stillOld = fix.from ? includesPhrase(retake.text, fix.from) : false;
+    const normalize = (value) => String(value).replace(/’/g, "'").replace(/\s+/g, " ").trim();
+    const phrase = (value) => new RegExp(`(?<![\\w])${escapeRegExp(normalize(value))}(?![\\w])`, "gi");
+    const answer = normalize(retake.text);
+    const replacements = [...answer.matchAll(phrase(fix.to))];
+    const used = replacements.length > 0;
+    // An expansion can contain the entire original phrase, e.g. "I play" → "I play chess".
+    const originals = fix.from ? [...answer.matchAll(phrase(fix.from))] : [];
+    const stillOld = originals.some((old) => !replacements.some((replacement) =>
+      replacement.index <= old.index && replacement.index + replacement[0].length >= old.index + old[0].length));
+    headline = stillOld ? "The original phrase is still there"
+      : used ? "You used the suggested phrase" : "Try the suggested phrase";
     rows.push({
-      key: "fix",
-      label: "Fix #1",
-      first: fix.from ? `“${fix.from}”` : "—",
-      second: used && !stillOld ? `“${fix.to}”` : stillOld ? `“${fix.from}”` : "Not used",
+      key: "fix", label: "Top fix", first: fix.from || "—",
+      second: stillOld ? fix.from : used ? fix.to : "Different wording",
       improved: used && !stillOld,
     });
   }
-  const improvedCount = rows.filter((row) => row.improved).length;
-  return { rows, improvedCount, total: rows.length };
+  rows.push({
+    key: "length", label: "Length",
+    first: lengthText({ words: turn.feedback?.word_count ?? countWords(turn.answer), duration: turn.duration }),
+    second: lengthText({ words: countWords(retake.text), duration: retake.duration }),
+  });
+  if (turn.source === "audio" && retake.source === "audio") {
+    const first = turn.feedback?.hesitation_count ?? countHesitations(turn.answer);
+    const second = countHesitations(retake.text);
+    rows.push({ key: "hesitations", label: "Hesitations", first, second });
+  }
+  return { rows, headline };
 }
 
 function lengthText({ words, duration }) {
   return duration ? `${words} words · ${Math.round(duration)}s` : `${words} words`;
-}
-
-function countWordsLocal(text) {
-  return (String(text || "").match(/[A-Za-z']+/g) || []).length;
-}
-
-function includesPhrase(text, phrase) {
-  const pattern = new RegExp(`(?<![\\w])${escapeRegExp(String(phrase).trim())}(?![\\w])`, "i");
-  return pattern.test(String(text || ""));
-}
-
-export function retakeHeadline(comparison) {
-  if (!comparison.total) return "Nice try";
-  if (comparison.improvedCount === 0) return "Same as before — try once more?";
-  if (comparison.improvedCount === comparison.total) return "You got everything right this time";
-  return `You got ${comparison.improvedCount} of ${comparison.total} right this time`;
 }

@@ -17,26 +17,33 @@ function audioFilenameForBlob(blob) {
 }
 
 async function request(path, options = {}) {
-  const { timeoutMessage, timeoutMs = DEFAULT_TIMEOUT_MS, ...fetchOptions } = options;
+  const { timeoutMessage, timeoutMs = DEFAULT_TIMEOUT_MS, signal, ...fetchOptions } = options;
   const controller = new AbortController();
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  else signal?.addEventListener("abort", cancel, { once: true });
   const timeoutId = window.setTimeout(() => controller.abort(), timeoutMs);
   let response;
 
   try {
     response = await fetch(`${API_BASE}${path}`, {
       ...fetchOptions,
-      signal: fetchOptions.signal || controller.signal,
+      signal: controller.signal,
       headers: {
         ...(fetchOptions.body instanceof FormData ? {} : { "Content-Type": "application/json" }),
         ...(fetchOptions.headers || {}),
       },
     });
   } catch (error) {
+    if (signal?.aborted) throw error;
     if (error?.name === "AbortError") {
-      throw new Error(timeoutMessage || "Request timed out. Clara's server may be waking up; please try again.");
+      const timeoutError = new Error(timeoutMessage || "Request timed out. Please try again.");
+      timeoutError.name = "TimeoutError";
+      throw timeoutError;
     }
     throw new Error("Clara's server is not reachable. Please check the backend service and VITE_API_BASE.");
   } finally {
+    signal?.removeEventListener("abort", cancel);
     window.clearTimeout(timeoutId);
   }
 
@@ -91,12 +98,13 @@ export async function sendAnswer({ session, answer, source, duration }) {
   return response.json();
 }
 
-export async function transcribeAudio(blob) {
+export async function transcribeAudio(blob, signal) {
   const form = new FormData();
   form.append("file", blob, audioFilenameForBlob(blob));
   const response = await request("/api/transcribe", {
     method: "POST",
     body: form,
+    signal,
     timeoutMs: 90000,
   });
   return response.json();

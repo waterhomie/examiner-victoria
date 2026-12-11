@@ -1,18 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import { Icon, Toggle } from "./ui.jsx";
+import { Icon, Modal, Toggle } from "./ui.jsx";
 import { SystemCheck } from "./SystemCheck.jsx";
 
 function Sheet({ title, onClose, children, testId }) {
-  useEffect(() => {
-    const onKey = (event) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
-    <div className="overlay sheet-overlay" onClick={onClose} role="presentation">
-      <section className="bottom-sheet" role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()} data-testid={testId}>
+    <Modal label={title} onClose={onClose}>
+      <section className="bottom-sheet" data-testid={testId}>
         <header className="sheet-bar">
           <h2>{title}</h2>
           <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
@@ -21,11 +14,11 @@ function Sheet({ title, onClose, children, testId }) {
         </header>
         {children}
       </section>
-    </div>
+    </Modal>
   );
 }
 
-export function TypeSheet({ question, text, onTextChange, onSend, onClose }) {
+export function TypeSheet({ question, text, onTextChange, onSend, onClose, inline = false }) {
   const inputRef = useRef(null);
   useEffect(() => {
     inputRef.current?.focus();
@@ -34,27 +27,35 @@ export function TypeSheet({ question, text, onTextChange, onSend, onClose }) {
     event?.preventDefault();
     if (text.trim()) onSend(text.trim());
   };
-  return (
-    <Sheet title="Type your answer" onClose={onClose} testId="type-sheet">
-      <form onSubmit={send} className="type-form">
-        <p className="hint serif">{question}</p>
-        <textarea
-          ref={inputRef}
-          value={text}
-          onChange={(event) => onTextChange(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) send(event);
-          }}
-          rows={5}
-          placeholder="Write what you would say…"
-          aria-label="Your answer"
-          data-testid="type-input"
-        />
-        <p className="hint">Typed answers can't be checked for pace or hesitations.</p>
-        <button className="btn main" type="submit" disabled={!text.trim()} data-testid="type-send">Send</button>
-      </form>
-    </Sheet>
+  const form = (
+    <form onSubmit={send} className="type-form">
+      {inline ? <label htmlFor="desktop-answer">Your answer</label> : <p className="hint serif">{question}</p>}
+      <textarea
+        ref={inputRef}
+        id={inline ? "desktop-answer" : undefined}
+        value={text}
+        onChange={(event) => onTextChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (inline && event.key === "Escape") onClose();
+          const submit = inline ? event.ctrlKey || event.metaKey : !event.shiftKey;
+          if (event.key === "Enter" && submit && !event.nativeEvent?.isComposing) send(event);
+        }}
+        rows={5}
+        placeholder="Write what you would say…"
+        aria-label="Your answer"
+        data-testid="type-input"
+      />
+      <p className="hint">Typed answers can't be checked for pace or hesitations.</p>
+      {inline ? (
+        <div className="desk-type-actions">
+          <button className="btn ghost small" type="button" onClick={onClose}>Cancel</button>
+          <button className="btn main small" type="submit" disabled={!text.trim()} data-testid="type-send">Send</button>
+        </div>
+      ) : <button className="btn main" type="submit" disabled={!text.trim()} data-testid="type-send">Send</button>}
+    </form>
   );
+  return inline ? <section className="desk-composer" aria-label="Type your answer" data-testid="desktop-composer">{form}</section>
+    : <Sheet title="Type your answer" onClose={onClose} testId="type-sheet">{form}</Sheet>;
 }
 
 export function EndSheet({ trainingMode, answerCount, totalQuestions, onConfirm, onClose }) {
@@ -102,6 +103,7 @@ export function SettingsSheet({ state, captionsOn, inSession, onChange, onClose,
             label="Live captions"
             hint={state.trainingMode === "mock" ? "Off in Mock, like the real test" : "Show your words as you speak"}
             checked={captionsOn}
+            disabled={state.trainingMode === "mock"}
             onChange={(value) => onChange({ captions: value })}
             testId="toggle-captions"
           />
