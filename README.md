@@ -1,6 +1,6 @@
 # Say It Again · IELTS Speaking Practice
 
-> **V4 | AI IELTS Speaking Coach** — current `main` release line ([PR #61](https://github.com/waterhomie/examiner-victoria/pull/61)).
+> **V4 | AI IELTS Speaking Coach** — current `main` release line ([PR #61](https://github.com/waterhomie/say-it-again/pull/61)).
 
 V4 replaces the chat-stream UI with a screen-based coach flow (call → question → marking → review → retake → recap), adds a structured `feedback` object to `/api/answer`, and keeps the mature V3 mechanisms (recording, STT fallback, TTS, question bank, Prompt, scoring, Practice/Mock rules). See [V4 Handoff](docs/V4_HANDOFF.md).
 
@@ -10,15 +10,15 @@ Say It Again is an IELTS Speaking practice app with Clara as your examiner. It c
 
 V4 is the current product line on the default branch, `main`. Five anonymous testers (T001–T005) completed the earlier invitation round, producing feedback records F001–F016. The next step is targeted V4 follow-up validation; this is not a broad public release or a claim of market validation.
 
-- Current repository: [waterhomie/examiner-victoria](https://github.com/waterhomie/examiner-victoria)
+- Current repository: [waterhomie/say-it-again](https://github.com/waterhomie/say-it-again)
 - Default and development branch: `main`
 - Current V4 entry: [Open Say It Again](https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/)
 - Health check: [`/api/health`](https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/api/health)
-- Current release line: V4 on `main` ([PR #61](https://github.com/waterhomie/examiner-victoria/pull/61)); the [V3 beta tag](https://github.com/waterhomie/examiner-victoria/releases/tag/v3.0.0-beta.1) is historical.
+- Current release line: V4 on `main` ([PR #61](https://github.com/waterhomie/say-it-again/pull/61)); the [V3 beta tag](https://github.com/waterhomie/say-it-again/releases/tag/v3.0.0-beta.1) is historical.
 - V4 implementation and follow-up: [V4 Handoff](docs/V4_HANDOFF.md)
 - Frozen V2 Railway reference: [Examiner Victoria V2](https://examiner-victoria-v2-production.up.railway.app)
 
-The GitHub repository was renamed from `waterhomie/examiner-victoria-v2` to `waterhomie/examiner-victoria` on 2026-07-13. The canonical local worktree folder keeps its historical name. The active runtime and tooling now live in top-level `frontend/`, `backend/`, and `scripts/`. Current operating guides live in `docs/`; `v2/` contains frozen V2 historical evidence only.
+The GitHub repository was renamed from `waterhomie/examiner-victoria-v2` to `waterhomie/examiner-victoria` on 2026-07-13, then to `waterhomie/say-it-again`. The canonical local worktree folder keeps its historical name. The active runtime and tooling now live in top-level `frontend/`, `backend/`, and `scripts/`. Current operating guides live in `docs/`; `v2/` contains frozen V2 historical evidence. See the [project archives](archive/README.md) for the original prototype and the Python/API exercises.
 
 ## Practice features
 
@@ -78,7 +78,7 @@ Practice sessions and refresh recovery are device-local. Feedback is based on th
 | V1 | Historical Streamlit prototype | Repository history |
 | V2 | Frozen stable baseline | tag `v2.0.0`, commit `d592900` |
 | V3 Beta | Historical release line | tag `v3.0.0-beta.1`, former CloudBase Run service |
-| V4 | Current `main` release line | [PR #61](https://github.com/waterhomie/examiner-victoria/pull/61) |
+| V4 | Current `main` release line | [PR #61](https://github.com/waterhomie/say-it-again/pull/61) |
 
 ## Documentation
 

@@ -1,6 +1,6 @@
 param(
     [switch]$Push,
-    [string]$Repository = "waterhomie/examiner-victoria",
+    [string]$Repository = "waterhomie/say-it-again",
     [string]$Branch = "main",
     [string]$CommitMessage = "Update Examiner Victoria public deploy bundle",
     [string]$ClonePath = ""
