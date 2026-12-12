@@ -1,26 +1,26 @@
-# Examiner Victoria
+# Say It Again · IELTS Speaking Practice
 
-> **V3 Beta | AI IELTS Speaking Coach** — V4 coach UI in development on branch `v4/coach-ui`
+> **V4 | AI IELTS Speaking Coach** — current `main` release line ([PR #61](https://github.com/waterhomie/examiner-victoria/pull/61)).
 
-> **V4 (in development).** Branch `v4/coach-ui` replaces the chat-stream UI with a screen-based coach flow (call → question → marking → review → retake → recap), adds a structured `feedback` object to `/api/answer`, and keeps the mature V3 mechanisms (recording, STT fallback, TTS, question bank, Prompt, scoring, Practice/Mock rules). See [V4 Handoff](docs/V4_HANDOFF.md). V3 Beta below remains the released line until V4 is merged.
+V4 replaces the chat-stream UI with a screen-based coach flow (call → question → marking → review → retake → recap), adds a structured `feedback` object to `/api/answer`, and keeps the mature V3 mechanisms (recording, STT fallback, TTS, question bank, Prompt, scoring, Practice/Mock rules). See [V4 Handoff](docs/V4_HANDOFF.md).
 
-Examiner Victoria is a mobile-friendly IELTS Speaking practice application. It combines structured Practice and Mock flows with recording, transcription, AI feedback, spoken examiner prompts, reports, and lightweight anonymous feedback.
+Say It Again is an IELTS Speaking practice app with Clara as your examiner. It combines structured Practice and Mock flows with recording, transcription, AI feedback, spoken examiner prompts, reports, and lightweight anonymous feedback.
 
 ## Current status
 
-V3 Beta is the current product line on the default branch, `main`. Five anonymous testers (T001–T005) completed the first invitation round, producing feedback records F001–F016. The next step is targeted follow-up validation; this is not a broad public release or a claim of market validation.
+V4 is the current product line on the default branch, `main`. Five anonymous testers (T001–T005) completed the earlier invitation round, producing feedback records F001–F016. The next step is targeted V4 follow-up validation; this is not a broad public release or a claim of market validation.
 
 - Current repository: [waterhomie/examiner-victoria](https://github.com/waterhomie/examiner-victoria)
 - Default and development branch: `main`
-- Domestic beta: [Open Examiner Victoria V3 Beta](https://examiner-victoria-v3-beta-281197-7-1330057446.sh.run.tcloudbase.com)
-- Health check: [`/api/health`](https://examiner-victoria-v3-beta-281197-7-1330057446.sh.run.tcloudbase.com/api/health)
-- Current release: [Examiner Victoria V3.0.0 Beta 1](https://github.com/waterhomie/examiner-victoria/releases/tag/v3.0.0-beta.1)
-- Current-state reference: [V3 Current Status](docs/V3_CURRENT_STATUS.md)
+- Current V4 entry: [Open Say It Again](https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/)
+- Health check: [`/api/health`](https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/api/health)
+- Current release line: V4 on `main` ([PR #61](https://github.com/waterhomie/examiner-victoria/pull/61)); the [V3 beta tag](https://github.com/waterhomie/examiner-victoria/releases/tag/v3.0.0-beta.1) is historical.
+- V4 implementation and follow-up: [V4 Handoff](docs/V4_HANDOFF.md)
 - Frozen V2 Railway reference: [Examiner Victoria V2](https://examiner-victoria-v2-production.up.railway.app)
 
 The GitHub repository was renamed from `waterhomie/examiner-victoria-v2` to `waterhomie/examiner-victoria` on 2026-07-13. The canonical local worktree folder keeps its historical name. The active runtime and tooling now live in top-level `frontend/`, `backend/`, and `scripts/`. Current operating guides live in `docs/`; `v2/` contains frozen V2 historical evidence only.
 
-## What V3 Beta includes
+## Practice features
 
 - Practice and Mock modes
 - IELTS Speaking Part 1, Part 2, Part 3, and Full flows
@@ -49,15 +49,15 @@ Phase 0 audit, Phase 1 runtime paths, Phase 3 scripts/documents, and Phase 2 que
 
 ## Deployment and providers
 
-Tencent CloudBase Run in Shanghai is the current domestic V3 Beta entry. CloudBase now builds from `main`; the main-based deployment and core product flow were manually verified by the project owner.
+The current domestic V4 entry is the CloudBase URL listed above, as supplied by the project owner. The earlier V3 beta service is no longer available; see the [Deployment Guide](docs/DEPLOYMENT.md). The V4 service's CloudBase build branch and port have not been reconfirmed.
 
-Verified access scope includes iPhone Wi-Fi, iPhone 4G, Safari, the WeChat embedded browser, HTTPS, microphone recording, local playback, and the transcribe/answer/TTS API chain with VPN disabled. This does not establish universal Android, carrier, 5G, concurrency, or broad-public coverage.
+The earlier V3 validation covered iPhone Wi-Fi, iPhone 4G, Safari, the WeChat embedded browser, HTTPS, microphone recording, local playback, and the transcribe/answer/TTS API chain with VPN disabled. It does not establish V4-specific device coverage or universal Android, carrier, 5G, concurrency, or broad-public coverage.
 
 Railway remains historical deployment and rollback context:
 
 - the V2 Railway deployment represents the frozen V2 baseline
 - the V3 Railway beta was an overseas test baseline
-- Railway is not the current domestic V3 entry
+- Railway is not the current domestic V4 entry
 
 Provider positioning:
 
@@ -69,7 +69,7 @@ Provider positioning:
 
 ## Product boundaries
 
-V3 Beta intentionally does not add accounts, cross-device identity, a persistent application database, payment, a WeChat Mini Program release, full-duplex voice, acoustic pronunciation scoring, long-term learner profiles, or persistent personalized answer histories.
+Practice sessions and refresh recovery are device-local. Feedback is based on the submitted answer and available timing information.
 
 ## Version history
 
@@ -77,20 +77,21 @@ V3 Beta intentionally does not add accounts, cross-device identity, a persistent
 | --- | --- | --- |
 | V1 | Historical Streamlit prototype | Repository history |
 | V2 | Frozen stable baseline | tag `v2.0.0`, commit `d592900` |
-| V3 Beta | Current `main` release line | tag `v3.0.0-beta.1`, CloudBase Run |
+| V3 Beta | Historical release line | tag `v3.0.0-beta.1`, former CloudBase Run service |
+| V4 | Current `main` release line | [PR #61](https://github.com/waterhomie/examiner-victoria/pull/61) |
 
 ## Documentation
 
 - [V4 Handoff](docs/V4_HANDOFF.md) — V4 coach UI scope, API changes, open decisions
-- [V3 Current Status](docs/V3_CURRENT_STATUS.md) — authoritative current state
+- [V3 Current Status](docs/V3_CURRENT_STATUS.md) — historical V3 snapshot; online entry has changed
 - [User Feedback Log](docs/USER_FEEDBACK_LOG.md) — tester evidence and decisions
-- [V3 Beta Constraints](docs/V3_BETA_CONSTRAINTS.md) — active scope and cost boundaries
-- [Runtime Dependencies](docs/V3_RUNTIME_DEPENDENCIES.md) — provider and environment-variable contract
-- [Runtime Diagnostics](docs/V3_RUNTIME_DIAGNOSTICS.md) — non-sensitive diagnostics contract
-- [Manual Test Checklist](docs/V3_MANUAL_TEST_CHECKLIST.md) — manual acceptance coverage
+- [V3 Beta Constraints](docs/V3_BETA_CONSTRAINTS.md) — historical V3 scope and cost boundaries
+- [Runtime Dependencies](docs/V3_RUNTIME_DEPENDENCIES.md) — historical V3 provider and environment-variable reference
+- [Runtime Diagnostics](docs/V3_RUNTIME_DIAGNOSTICS.md) — historical V3 diagnostics reference
+- [Manual Test Checklist](docs/V3_MANUAL_TEST_CHECKLIST.md) — historical V3 acceptance coverage
 - [Local Run Guide](docs/RUN_LOCAL.md) — current local commands and safe environment boundaries
 - [Deployment Guide](docs/DEPLOYMENT.md) — current CloudBase/container contract and rollback context
 - [Development Workflow](docs/DEVELOPMENT_WORKFLOW.md) — branch, release, and rollback workflow
 - [AGENTS.md](AGENTS.md) — project-level AI collaboration rules
 
-Older migration, audit, and access-test documents remain as historical evidence. Use [V3 Current Status](docs/V3_CURRENT_STATUS.md) when an older planning statement conflicts with the current release state.
+Older V3 migration, audit, and access-test documents remain as historical evidence. Use this README and the [Deployment Guide](docs/DEPLOYMENT.md) for the current entry.

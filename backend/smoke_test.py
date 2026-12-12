@@ -893,6 +893,44 @@ def assert_mock_mode_starts_cleanly(client: TestClient) -> None:
     assert mock_part1["test_active"] is False, mock_part1
 
 
+def assert_part3_clarification_flow(client: TestClient) -> None:
+    assert exam_flow_service.is_clarification_request("I didn't catch that. Could you say it again?")
+    assert not exam_flow_service.is_clarification_request("My teacher often says please repeat the exercise.")
+    question = "Why do people enjoy music?"
+    for practice in (False, True):
+        session = ExamSession(session_id="clarification", phase="part3", practice_mode=practice,
+                              practice_type="part3", current_question=question, part3_questions=[question],
+                              part3_target_count=1).model_dump()
+        request = "Could you repeat the question?"
+        def submit(text, current):
+            response = client.post("/api/answer", json={"session": current, "answer": text, "source": "text"})
+            assert response.status_code == 200, response.text
+            return response.json()
+
+        for _ in range(2):
+            clarification = submit(request, session)
+            session = clarification["session"]
+            assert not clarification["feedback"]["coaching"] and clarification["feedback"]["kind"] == "clarification"
+            assert session["current_question"] == clarification["spoken_text"]
+            assert session["messages"][-2]["content"] == request
+            assert session["part3_index"] == 0 and session["phase"] == "part3"
+            assert not session["candidate_answers"] and not session["answer_stats"] and not session["part3_history"]
+
+        # Exercise the snapshot shape stored before rephrases were separated.
+        session["candidate_answers"].append({"phase": "part3", "question": question, "answer": request})
+        session["answer_stats"].append({"phase": "part3", "word_count": 5})
+        empty_report = client.post("/api/report", json={"session": session})
+        assert empty_report.status_code == 200 and "No scored answers" in empty_report.json()["report"]
+        normal = "I don't understand why people avoid music when it can help them relax."
+        finished = submit(normal, session)["session"]
+        assert finished["phase"] == "complete" and finished["part3_index"] == 1
+        assert [row["answer"] for row in finished["candidate_answers"]] == [normal]
+        assert len(finished["answer_stats"]) == len(finished["part3_history"]) == 1
+        scored = ExamSession.model_validate(finished)
+        assert request not in report_service.export_candidate_answer_log(scored)
+        assert normal in report_service.export_candidate_answer_log(scored)
+
+
 def main() -> None:
     run_answer_feedback_checks()
     run_adaptive_checks()
@@ -916,6 +954,8 @@ def main() -> None:
     assert_llm_timing_logs_are_safe()
     client = TestClient(app)
     originals = install_deterministic_ai_stubs()
+    assert_part3_clarification_flow(client)
+    rate_limit.clear_rate_limit_log()
 
     options = client.get("/api/practice-options").json()
     seasons = {item["id"]: item for item in options["seasons"]}

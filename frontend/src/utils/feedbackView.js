@@ -26,6 +26,11 @@ const PACE_TEXT = {
   fast: "Pace: a bit fast",
 };
 
+export function shouldReview(mode, turn) {
+  return mode === "practice" && Boolean(turn.feedback?.coaching)
+    && !(turn.phase === "part3" && turn.feedback.kind === "clarification");
+}
+
 export function verdictChips(feedback) {
   if (!feedback) return [];
   const chips = [];
@@ -128,6 +133,7 @@ export function topFix(feedback) {
       to: correction.replacement,
       sentence: correction.sentence,
       listen: correction.replacement,
+      reason: correction.sentence?.match(/["”]\s+because\s+(.+)$/i)?.[1]?.replace(/^[a-z]/, letter => letter.toUpperCase()),
     };
   }
   if (correction?.sentence) {
@@ -165,11 +171,12 @@ export function compareRetake(turn, retake) {
     const originals = fix.from ? [...answer.matchAll(phrase(fix.from))] : [];
     const stillOld = originals.some((old) => !replacements.some((replacement) =>
       replacement.index <= old.index && replacement.index + replacement[0].length >= old.index + old[0].length));
+    const unchanged = normalize(turn.answer).toLowerCase() === answer.toLowerCase();
     headline = stillOld ? "The original phrase is still there"
-      : used ? "You used the suggested phrase" : "Try the suggested phrase";
+      : used ? "You used the suggested phrase" : unchanged ? "Compare your two answers" : "You used different wording";
     rows.push({
       key: "fix", label: "Top fix", first: fix.from || "—",
-      second: stillOld ? fix.from : used ? fix.to : "Different wording",
+      second: stillOld ? fix.from : used ? fix.to : unchanged ? "Same wording" : "Different wording",
       improved: used && !stillOld,
     });
   }
@@ -184,6 +191,15 @@ export function compareRetake(turn, retake) {
     rows.push({ key: "hesitations", label: "Hesitations", first, second });
   }
   return { rows, headline };
+}
+
+// Preserve the actual transcript, including original punctuation and contractions.
+export function phraseRange(text, phrase) {
+  if (!phrase?.trim()) return null;
+  const tokens = phrase.trim().replace(/’/g, "'").split(/\s+/).map(escapeRegExp);
+  const pattern = new RegExp("(?<![\\w])" + tokens.join("\\s+") + "(?![\\w])", "i");
+  const match = text.replace(/’/g, "'").match(pattern);
+  return match ? [match.index, match.index + match[0].length] : null;
 }
 
 function lengthText({ words, duration }) {

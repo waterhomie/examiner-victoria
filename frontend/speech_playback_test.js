@@ -109,6 +109,24 @@ const naturalText = "I enjoy walking in the park.\nIt helps me relax.";
   assert.equal(h.played.length, 1);
 }
 
+// Natural playback must not race the next question for the session's TTS slot.
+for (const cancel of [false, true]) {
+  let finish;
+  const h = createPlaybackHarness({ sound: true, synthesise: text =>
+    text === "Next" ? new Promise(resolve => { finish = resolve; }) : { size: 10 } });
+  const player = h.render();
+  const prefetch = player.prefetchSpeech("Next", "practice");
+  const play = player.playSpeech(naturalText, "practice", { manual: true });
+  h.resolveUnlock();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(h.requests, ["Next"]);
+  if (cancel) player.stopCurrentAudio();
+  finish({ size: 10 });
+  await Promise.all([prefetch, play]);
+  assert.deepEqual(h.requests, cancel ? ["Next"] : ["Next", naturalText]);
+  assert.equal(h.played.length, cancel ? 0 : 1);
+}
+
 // A second tap/recording stop during unlock must cancel the future continuation.
 {
   const h = createPlaybackHarness();

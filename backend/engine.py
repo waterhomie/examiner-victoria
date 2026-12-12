@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-import re
+from dataclasses import dataclass
 
 from .ai_provider import get_runtime_config_summary
 from .audio_services import synthesize_speech, transcribe_audio
 from .exam_flow_service import (
+    is_clarification_request,
+    rephrase_question,
     handle_identity_phase,
     handle_part1_phase,
     handle_part2_followup_phase,
@@ -12,8 +14,6 @@ from .exam_flow_service import (
     handle_part3_phase,
     start_session,
 )
-from dataclasses import dataclass
-
 from .answer_feedback_service import build_answer_feedback
 from .feedback_service import build_reply, coach_spoken_answer
 from .part1_feedback_service import coach_part1_answer
@@ -23,7 +23,8 @@ from .question_bank_service import (
     get_question_bank_summary,
 )
 from .report_service import build_fallback_report, build_report, build_session_learning_summary
-from .schemas import AnswerFeedback, AnswerStats, CandidateAnswer, ChatMessage, ExamSession
+from .answer_history import save_answer_stats
+from .schemas import AnswerFeedback, ChatMessage, ExamSession
 
 
 @dataclass
@@ -35,37 +36,6 @@ class ProcessedAnswer:
     feedback: AnswerFeedback
     answered_question: str
     answered_phase: str
-
-
-def save_answer_stats(
-    session: ExamSession,
-    answer: str,
-    source: str,
-    duration: float | None,
-    phase: str,
-) -> None:
-    word_count = len(re.findall(r"[A-Za-z']+", answer))
-    words_per_minute = None
-    if duration and duration >= 2:
-        words_per_minute = round(word_count / (duration / 60), 1)
-    session.answer_stats.append(
-        AnswerStats(
-            phase=phase,
-            source=source,
-            duration=duration,
-            word_count=word_count,
-            words_per_minute=words_per_minute,
-        )
-    )
-    session.candidate_answers.append(
-        CandidateAnswer(
-            phase=phase,
-            question=session.current_question,
-            answer=answer,
-            source=source,
-            duration=duration,
-        )
-    )
 
 
 def process_answer(
@@ -87,8 +57,17 @@ def process_answer_detailed(
 ) -> ProcessedAnswer:
     phase = session.phase
     previous_question = session.current_question
-    save_answer_stats(session, answer, source, duration, phase)
     session.messages.append(ChatMessage(role="user", content=answer, phase=phase))
+    if phase == "part3" and is_clarification_request(answer):
+        original = session.part3_questions[-1] if session.part3_questions else previous_question
+        reply = rephrase_question(original)
+        session.current_question = reply
+        message = ChatMessage(role="assistant", content=reply, phase=phase)
+        session.messages.append(message)
+        feedback = AnswerFeedback(mode="practice" if session.practice_mode else "mock", kind="clarification")
+        return ProcessedAnswer(session, message, reply, False, feedback, previous_question, phase)
+
+    save_answer_stats(session, answer, source, duration, phase)
 
     correction = None
     expression_tip = None

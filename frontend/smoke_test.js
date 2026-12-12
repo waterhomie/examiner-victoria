@@ -29,11 +29,13 @@ import { appReducer } from "./src/state/appReducer.js";
 import { initialState, SCREENS } from "./src/state/initialState.js";
 import { ERROR_KINDS, friendlyError, INVALID_ANSWER_MESSAGE, transcriptionRecovery, VOICE_UNAVAILABLE_MESSAGE } from "./src/utils/errors.js";
 import { endSessionPlan } from "./src/utils/endSession.js";
-import { compareRetake, hasMarks, topFix, transcriptSegments, verdictChips } from "./src/utils/feedbackView.js";
+import { previewLevels } from "./src/utils/audioSilence.js";
+import { shouldReview, compareRetake, phraseRange, hasMarks, topFix, transcriptSegments, verdictChips } from "./src/utils/feedbackView.js";
 import { parseReport } from "./src/utils/reportView.js";
 import { buildSessionSnapshot, loadSavedSession, saveSessionSnapshot } from "./src/utils/sessionStorage.js";
 import { analyzeUserAgent, buildDiagnosticCopyText } from "./src/utils/runtimeDiagnostics.js";
-import { displayQuestion, parseCueCard, progressFor, progressReviewDisabled, reviewableTurnsForProgress, speakableText, stripMarkdown } from "./src/utils/sessionView.js";
+import { reviewSwipeStep } from "./src/hooks/useReviewSwipe.js";
+import { displayQuestion, parseCueCard, reviewHistoryFor, progressFor, progressReviewDisabled, questionsFor, reviewableTurnsForProgress, speakableText, stripMarkdown } from "./src/utils/sessionView.js";
 
 function setNavigator(value) {
   Object.defineProperty(globalThis, "navigator", { value, configurable: true });
@@ -100,18 +102,54 @@ function assertSessionView() {
   assert.deepEqual(card.bullets, ["what it is", "where it is"]);
   assert.deepEqual(progressFor(session()), { label: "Part 1", total: 4, current: 1 });
   assert.equal(progressFor(session({ phase: "part3", part3_target_count: 4, part3_index: 2 })).current, 3);
+  const mock = session({ practice_mode: false, part1_index: 0, part1_queue: [], part1_secondary_questions: ["a", "b", "c"] });
+  assert.equal(progressFor({ ...mock, phase: "identity" }).total, 0);
+  assert.deepEqual(progressFor(mock), { label: "Part 1", total: 6, current: 1 });
+  const queued = { ...mock, part1_queue: ["personal1", "personal2", ...mock.part1_secondary_questions] };
+  for (const index of [1, 2, 3, 4, 5]) {
+    const progress = progressFor({ ...queued, part1_index: index });
+    assert.equal(progress.current, index + 1);
+    assert.equal(progress.total, endSessionPlan("mock", queued).totalQuestions);
+  }
   const longTurn = session({ phase: "part2_long", current_question: "**Part 2 - Long Turn**\n\nDescribe a building.", cue_card: { prompt: "Describe a building.\n\nYou should say:\n- what it is" } });
   assert.equal(displayQuestion(longTurn), "Describe a building.");
   assert.match(displayQuestion({ ...longTurn, current_question: "Please continue - you still have time." }), /^Please continue/);
 }
 
 function assertProgressReview() {
+  assert.equal(reviewSwipeStep(90, 5, 300), 1);
+  assert.equal(reviewSwipeStep(-90, 5, 300), -1);
+  assert.equal(reviewSwipeStep(75, 120, 300), 0);
+  assert.equal(reviewSwipeStep(25, 5, 300), 0);
+  assert.equal(reviewSwipeStep(90, 5, 1200), 0);
   const savedTurn = { id: "q1", phase: "part1", answer: "I like music.", feedback: { coaching: true } };
   const currentSession = session({ part1_index: 2 });
   assert.deepEqual(reviewableTurnsForProgress({ session: currentSession, turns: [savedTurn], trainingMode: "practice" })[1], [savedTurn]);
   const longTurns = ["main", "continuation"].map((id) => ({ ...savedTurn, id, phase: "part2_long" }));
+  const submitted = [savedTurn, ...longTurns, { phase: "part2_followup" }, { phase: "part3" }];
+  const grouped = questionsFor([{ phase: "identity" }, ...submitted]);
+  assert.deepEqual(grouped.map(({ part, index }) => [part, index]),
+    [["Part 1", 1], ["Part 2", 1], ["Part 2", 2], ["Part 3", 1]]);
+  assert.deepEqual(grouped[1].turns, longTurns);
+  const part2 = session({ practice_type: "part2", practice_mode: false, candidate_answers: longTurns });
+  assert.deepEqual(endSessionPlan("mock", part2), { answerCount: 1, totalQuestions: 2, action: "home" });
+  assert.equal(endSessionPlan("practice", { ...part2, practice_mode: true }).answerCount, 2);
   const followup = { session: session({ phase: "part2_followup" }), turns: [savedTurn, ...longTurns], trainingMode: "practice" };
   assert.deepEqual(reviewableTurnsForProgress(followup)[1], longTurns);
+  const history = state => reviewHistoryFor(state, reviewableTurnsForProgress(state));
+  const previous = state => history(state).at(-1) ?? null;
+  const q2 = { ...followup, session: currentSession, turns: [savedTurn] };
+  assert.deepEqual(previous(q2), { part: "Part 1", index: 1, turns: [savedTurn] });
+  assert.equal(previous({ ...q2, trainingMode: "mock" }), null);
+  assert.equal(previous({ ...q2, turns: [{ ...savedTurn, feedback: { coaching: false } }] }), null);
+  const firstLong = { ...q2, session: session({ phase: "part2_long" }) };
+  assert.deepEqual(previous(firstLong), previous(q2));
+  assert.deepEqual(history({ ...firstLong, turns: [savedTurn, ...longTurns] }), history(q2));
+  assert.equal(history(followup).length, 2);
+  assert.deepEqual(previous(followup).turns, longTurns);
+  const discussion = { ...q2, session: session({ phase: "part3", part3_index: 1, part3_history: [savedTurn] }),
+    turns: [{ ...savedTurn, phase: "part3", answer: "Sorry?" }, { ...savedTurn, phase: "part3" }] };
+  assert.equal(previous(discussion).turns[0].answer, savedTurn.answer);
   assert.deepEqual(reviewableTurnsForProgress({ session: currentSession, turns: [savedTurn], trainingMode: "mock" }), {});
   assert.equal(progressReviewDisabled({ recording: true, transcribing: false, busy: "", retake: null }), true);
 }
@@ -126,6 +164,12 @@ function assertFeedbackView() {
   const fix = topFix(PRACTICE_FEEDBACK);
   assert.equal(fix.label, "Top fix");
   assert.equal(fix.to, "I really like");
+  const explained = topFix({ coaching: true, correction: {
+    quote: "Trailers has", replacement: "Trailers have",
+    sentence: 'Change “Trailers has” to “Trailers have” because “trailers” is plural.',
+  } });
+  assert.equal(explained.reason, '“trailers” is plural.');
+  assert.equal(explained.listen, "Trailers have");
   const tipOnly = topFix({ ...PRACTICE_FEEDBACK, correction: null, tip: "Give one reason." });
   assert.equal(tipOnly.label, "Next step");
   assert.equal(topFix({ ...PRACTICE_FEEDBACK, coaching: false }), null, "mock answers never show a fix");
@@ -147,6 +191,15 @@ function assertFeedbackView() {
     ["It’s", ", but I don’t like it."]);
   // Retake compares locally and never invents improvements.
   const turn = { answer, source: "audio", duration: 4, feedback: PRACTICE_FEEDBACK };
+  assert.deepEqual(previewLevels([0, 0, 0.5, 1], 2), [3, 27]);
+  assert.deepEqual(phraseRange("I don’t  mind.", "don't mind"), [2, 13]);
+  assert.equal(phraseRange("likelihood", "like"), null);
+  const rephrased = compareRetake(turn, { text: "Jazz is my favourite.", source: "text" });
+  assert.equal(rephrased.headline, "You used different wording");
+  assert.equal(rephrased.rows[0].improved, false);
+  assert.equal(shouldReview("mock", turn), false);
+  assert.equal(shouldReview("practice", turn), true);
+  assert.equal(shouldReview("practice", { phase: "part3", feedback: { coaching: true, kind: "clarification" } }), false);
   const better = compareRetake(turn, { text: "I really like pop music.", source: "audio", duration: 3 });
   assert.equal(better.rows[0].improved, true);
   assert.match(better.headline, /used the suggested phrase/);
@@ -182,6 +235,14 @@ function assertReportParsing() {
   assert.equal(parsed.criteria[3].comment, "Can't be judged from text.");
   assert.equal(parsed.examples[0].better, "I really like it.");
   assert.equal(parsed.tasks.length, 2);
+  assert.deepEqual(parsed.problems, ["Short answers.", "Vague words.", "Tense slips."]);
+  const examples = parseReport([
+    "## Corrected examples", "> **Original:** It is not available.", "> **Better:** It isn't available.",
+    "> Original: not available in rule-based fallback.", "> Better: generate a model report.",
+    "## Session learning summary", "**Evidence used:** 1 scored answers, 12 words.",
+  ].join("\n"));
+  assert.deepEqual(examples.examples, [{ original: "It is not available.", better: "It isn't available." }]);
+  assert.equal(examples.evidence, "1 scored answer, 12 words.");
   assert.equal(parseReport("plain text").ok, false);
 }
 
@@ -200,6 +261,11 @@ function assertReducerFlow() {
   assert.equal(state.marking, null);
   assert.equal(state.nextSpeech, "When do you listen?");
   assert.equal(state.screen, SCREENS.REVIEW);
+  const clarified = appReducer(state, answerSucceeded({ session: session({ phase: "part3" }), spoken_text: "A simpler question?" },
+    { id: "clarify", phase: "part3", feedback: { coaching: false, kind: "clarification" } }));
+  assert.equal(clarified.screen, SCREENS.EXAM);
+  assert.equal(clarified.turns, state.turns);
+  assert.equal(clarified.activeTurnId, state.activeTurnId);
   const beforeEarlyReport = state.session;
   state = appReducer(state, reportRequested());
   state = appReducer(state, reportFailed({ kind: ERROR_KINDS.GENERIC, message: "report unavailable" }, SCREENS.REVIEW));
@@ -212,6 +278,11 @@ function assertReducerFlow() {
   assert.equal(state.session.part1_index, 2, "retake must not advance the session");
   assert.equal(state.turns[0].retakes[0].source, "text");
   assert.equal(state.retake.source, "text");
+  assert.equal(state.turns[0].attemptCount, 1);
+  const third = appReducer(appReducer(state, retakeStarted("t1")), retakeDone("t1", "Jazz is great.", null, "text"));
+  assert.equal(third.turns[0].attemptCount, 2);
+  assert.equal(third.turns[0].answer, turn.answer);
+  assert.equal(third.session, state.session);
   state = appReducer(state, nextQuestion());
   assert.equal(state.screen, SCREENS.EXAM);
 
@@ -277,6 +348,23 @@ function assertRefreshRecovery() {
     assert.equal(ready.report, "Saved report");
   }
   const draftText = "A half-written answer";
+  const request = "Could you repeat the question?";
+  const legacyTurn = { id: "repeat", phase: "part3", answer: request };
+  const genuine = { id: "normal", phase: "part3", answer: "Music connects us." };
+  const legacy = { ...started, turns: [legacyTurn, genuine], session: session({
+    phase: "part3", messages: [{ role: "user", phase: "part3", content: request },
+      { role: "assistant", content: "No problem. Let me ask it more simply: Why music?" }],
+    candidate_answers: [legacyTurn, genuine], answer_stats: [{ word_count: 5 }, { word_count: 3 }],
+    part3_history: [{ answer: genuine.answer }],
+  }) };
+  const migrated = reload(legacy);
+  assert.deepEqual(migrated.turns, [genuine]);
+  assert.deepEqual(migrated.session.answer_stats, [{ word_count: 3 }]);
+  assert.equal(endSessionPlan("practice", migrated.session).answerCount, 1);
+  assert.equal(migrated.session.messages.length, 2);
+  const outdatedReport = reload({ ...legacy, screen: SCREENS.RECAP, report: "Previously generated band" });
+  assert.equal(outdatedReport.report, "");
+  assert.equal(outdatedReport.reportStatus, "failed");
   const drafting = appReducer(started, patch({ draftText, sheet: "type" }));
   const restoredDraft = reload(drafting);
   assert.equal(restoredDraft.draftText, draftText);

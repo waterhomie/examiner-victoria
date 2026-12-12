@@ -187,6 +187,8 @@ def build_fallback_report(session: ExamSession) -> str:
 
 
 def build_report(session: ExamSession) -> str:
+    if not any(item.phase != "identity" for item in session.candidate_answers):
+        return "## Overall band estimate\nNo scored answers yet. Answer a question to receive a recap."
     prompt = f"""
 Create a clear IELTS Speaking practice report based only on the candidate answers below.
 

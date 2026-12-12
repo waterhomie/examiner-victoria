@@ -1,0 +1,103 @@
+.desk {
+  display: grid; grid-template-columns: minmax(380px, 39%) minmax(0, 1fr);
+  width: min(1240px, calc(100% - 48px)); height: calc(100dvh - 48px); min-height: 0;
+  align-self: center; margin-block: 24px; overflow: hidden;
+  border: 1px solid var(--ev-line); border-radius: 20px; box-shadow: 0 10px 34px rgba(14, 20, 36, 0.08);
+}
+.desk-focus { grid-template-columns: minmax(0, 1fr); }
+.desk-focus .exam-body, .desk-focus .exam-controls { width: min(100%, 800px); margin-inline: auto; }
+.desk-focus .exam .exam-body { justify-content: safe center; padding-block: 24px; }
+.desk-focus .exam .exam-question { font-size: clamp(36px, 3vw, 46px); }
+.desk-focus .cue-title { font-size: 24px; }
+.desk-focus .cue-card { padding: 24px 28px; }
+.desk-focus .cue-card li { font-size: 16px; }
+.desk .screen { max-width: none; min-width: 0; min-height: 0; height: 100%; overflow: hidden; }
+.desk-feedback { min-width: 0; min-height: 0; background: var(--ev-paper); border-left: 1px solid var(--ev-ink-line); }
+.desk .bar, .desk .exam-controls, .desk .cta { flex: none; }
+.desk .exam-body, .desk .paper-scroll {
+  flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+}
+.desk .exam .bar, .desk .exam .exam-body, .desk .exam-controls { padding-inline: clamp(22px, 2.8vw, 40px); }
+.desk .exam .exam-body { padding-top: 25px; }
+.desk .exam .exam-question { font-size: clamp(29px, 2.5vw, 38px); }
+.desk-examiner { display: grid; gap: 3px; font-size: 14px; }
+.desk-examiner span { font-size: 12px; color: var(--ev-ink-text-2); }
+.desk .hold-hint { line-height: 1.7; text-align: center; }
+.desk .paper .paper-scroll, .desk .paper .bar, .desk .paper .cta {
+  padding-inline: clamp(26px, 3.2vw, 48px); max-width: 780px; margin-inline: auto; width: 100%;
+}
+.desk .paper-scroll > * { flex-shrink: 0; }
+.desk .paper .bar { padding-top: 22px; }
+.desk .paper .cta { position: static; justify-content: flex-start; }
+.desk .paper .cta .btn { flex: 0 1 auto; min-height: 46px; }
+.desk-composer { height: 100%; overflow-y: auto; padding: clamp(24px, 3vw, 44px); }
+.desk-composer .type-form { height: 100%; min-height: 286px; gap: 16px; }
+.desk-type-heading, .desk-type-actions { display: flex; align-items: center; gap: 12px; }
+.desk-type-heading { justify-content: space-between; font-size: 28px; }
+.desk-composer .type-form textarea {
+  flex: 1; min-height: 100px; resize: none; padding: 18px 20px;
+  font-size: 19px; line-height: 1.7; background: var(--ev-card);
+}
+.desk-type-actions { border-top: 1px solid var(--ev-line); padding-top: 16px; }
+.desk-type-actions .hint { margin-right: auto; }
+.desk-type-actions .btn { min-height: 44px; min-width: 88px; }
+.desk-type-actions .btn.main { flex: none; min-width: 110px; }
+@media (max-height: 540px) {
+  .desk { height: calc(100dvh - 16px); margin-block: 8px; }
+  .desk .hold-hint, .desk .wave { display: none; }
+  .desk .exam-controls { padding-block: 6px 14px; }
+  .desk-composer { padding: 16px; }
+}
+/* ---------- desktop preflight and recap ---------- */
+.screen.call-desktop, .screen.recap-desktop {
+  width: min(1100px, calc(100% - 48px)); max-width: none;
+  min-height: 0; align-self: center; margin-block: 24px;
+  border: 1px solid var(--ev-line); border-radius: 20px;
+  box-shadow: 0 10px 34px rgba(14, 20, 36, 0.08);
+}
+.call-desktop > .bar { padding: 22px 30px 12px; }
+.desk-call-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr); align-items: center; padding: 22px 40px 42px; gap: 32px; }
+.desk-call-examiner { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding-block: 24px; }
+.desk-call-examiner .call-name { font-size: 40px; margin-top: 14px; }
+.desk-call-setup { display: flex; flex-direction: column; gap: 16px; padding: 24px; border: 1px solid var(--ev-ink-line); border-radius: 18px; background: rgba(255, 255, 255, 0.04); }
+.desk-call-setup h2 { font-size: 26px; font-weight: 400; }
+.desk-call-setup .checks, .desk-call-setup .call-error { margin: 0; }
+.desk-call-setup .call-btn { flex: none; align-self: flex-start; min-width: 142px; }
+
+.recap-desktop .paper-scroll { padding: 26px 32px; }
+.recap-desktop .recap-scroll { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+.recap-desktop :is(.recap-hero, .criteria, .raw-report, .disclaimer) { grid-column: 1 / -1; }
+.recap-desktop .session-trend, .recap-desktop .band { grid-column: 1 / -1; }
+.recap-desktop .trend-groups { display: flex; gap: 26px; }
+.recap-desktop .trend-group { flex: 1; }
+.recap-desktop .trend-group + .trend-group { border-left: 1px solid var(--ev-line); padding-left: 26px; }
+.recap-desktop .recap-hero { padding: 28px; }
+.recap-desktop .recap-hero h1 { font-size: clamp(26px, 2.4vw, 36px); }
+.recap-desktop .criteria { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.recap-desktop :is(.criterion, .recap-block) { padding: 16px; min-width: 0; }
+.recap-desktop .cta { position: static; justify-content: flex-end; padding: 0 32px 26px; }
+.recap-desktop .cta .btn { flex: none; }
+.recap-loading.recap-desktop { max-width: 760px; }
+.recap-loading.recap-desktop .call-body { padding: 52px 32px; }
+.recap-loading.recap-desktop .spinner { margin-top: 0; }
+
+.app.is-desktop .overlay { align-items: center; }
+.app.is-desktop :is(.bottom-sheet, .error-card) {
+  max-height: calc(100dvh - 64px); overflow-y: auto; padding: 24px;
+}
+.desk .history-inline {
+  height: 100%; max-height: none; padding: clamp(20px, 2.5vw, 36px);
+  color: var(--ev-text); background: var(--ev-paper);
+}
+.desk .history-inline :is(.pill, .icon-btn) { color: var(--ev-text); background: var(--ev-card); }
+.desk .history-inline .kicker { color: var(--ev-text-2); }
+.desk .history-inline .history-review-scroll { padding-right: 6px; }
+.desk .exam-body .history-inline {
+  height: auto; flex: none; border-radius: 16px; padding: 16px;
+}
+.desk .exam-body .history-review-scroll { flex: none; overflow: visible; padding-right: 0; }
+.desk .exam-body .history-inline .review-question { font-size: 19px; }
+.desk .exam-body .history-coach .flex { flex-wrap: wrap; }
+.app.is-desktop .bottom-sheet:has(.end-sheet-actions) { max-width: 580px; }
+.app.is-desktop .end-sheet-actions { flex-flow: row wrap; justify-content: flex-end; }
+.app.is-desktop .end-sheet-actions .btn { flex: 0 0 auto; min-height: 44px; }

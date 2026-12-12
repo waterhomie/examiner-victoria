@@ -4,10 +4,10 @@
 
 - Repository: `waterhomie/examiner-victoria`
 - Default and development branch: `main`
-- Current release: `v3.0.0-beta.1`
+- Current release line: V4 on `main` ([PR #61](https://github.com/waterhomie/examiner-victoria/pull/61)); `v3.0.0-beta.1` is historical
 - Frozen V2 release: tag `v2.0.0`, commit `d592900e29c0cdcc4576d884c178991deea7013c`
-- Canonical Windows worktree: `D:\Software\Codex\Projects\examiner-victoria-v2-canonical`
-- Authoritative current state: `docs/V3_CURRENT_STATUS.md`
+- Identify the current checkout with `git worktree list` and verify its branch against the intended `main` release.
+- Current release and deployment state: `README.md`, `docs/DEPLOYMENT.md`, and `docs/V4_HANDOFF.md`; `docs/V3_CURRENT_STATUS.md` is historical
 
 The local folder names are historical and were not renamed with the GitHub repository. Do not infer repository or product version from a local folder name.
 
@@ -15,15 +15,15 @@ Do not create new version-numbered active source or tooling roots. A future prod
 
 ## Product and directory status
 
-Examiner Victoria V3 Beta is the current `main` product line. Active React code is in `frontend/`; active FastAPI code is in `backend/`; the runtime entrypoint is `backend.app:app`; and production static files are built into `frontend/dist`.
+Examiner Victoria V4 is the current `main` product line. Active React code is in `frontend/`; active FastAPI code is in `backend/`; the runtime entrypoint is `backend.app:app`; and production static files are built into `frontend/dist`.
 
 Current PowerShell tooling is in `scripts/`, current operating documents are in `docs/`, and question-bank data is packaged under `backend/question_bank/`. The root `validate_question_bank.py` remains the stable project validation entry. The `v2/` tree contains frozen V2 historical evidence only and must not be treated as current runtime source or tooling. Phase 0, Phase 1, Phase 3, and Phase 2 are complete; no further repository-structure refactor is currently planned.
 
 V2 remains preserved by tag `v2.0.0`, its frozen commit, QA records, and Railway historical reference. `main` no longer represents the V2 branch.
 
-## V4 development note
+## V4 release note
 
-V4 (coach UI) is developed on branch `v4/coach-ui` inside the same `frontend/`, `backend/`, and `scripts/` roots. Read `docs/V4_HANDOFF.md` first. V4 replaced the V3 chat-layout frontend (`components/layout`, `components/messages`, `styles.css`, `styles/mobile.css`, `state/selectors.js`); do not reintroduce them. V4 did not change Prompt, question bank, scoring, Practice/Mock rules, or provider behavior; the new `/api/answer` `feedback` object is derived deterministically from existing outputs. `scripts/run_fake_backend.py` is a local-only fake provider for UI work and must never be used for deployment.
+V4 (coach UI) entered `main` through PR #61, and the adaptive feedback test fix entered through PR #62. Read `docs/V4_HANDOFF.md` first. V4 replaced the V3 chat-layout frontend (`components/layout`, `components/messages`, `styles.css`, `styles/mobile.css`, `state/selectors.js`); do not reintroduce them. V4 did not change Prompt, question bank, scoring, Practice/Mock rules, or provider behavior; the new `/api/answer` `feedback` object is derived deterministically from existing outputs. `scripts/run_fake_backend.py` is a local-only fake provider for UI work and must never be used for deployment.
 
 ## Branch discipline
 
@@ -56,23 +56,21 @@ Never use `git reset --hard`, `git clean`, force push, or history rewriting to w
 
 ## Deployment awareness
 
-The current domestic beta runs on Tencent CloudBase Run:
+The current domestic V4 entry runs on Tencent CloudBase Run:
 
-- service: `examiner-victoria-v3-beta`
-- source repository: `waterhomie/examiner-victoria`
-- source branch: `main`
-- container port: `8080`
+- public URL: <https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/>
+- service name and CloudBase source branch/port: pending confirmation
 - health: `/api/health`
 - diagnostics: `/api/diagnostics/runtime`
 
 Before deployment-related work, inspect:
 
 - `Dockerfile`
-- `docs/V3_CURRENT_STATUS.md`
+- `README.md` and `docs/V4_HANDOFF.md`
 - `docs/V3_CLOUDBASE_MIGRATION_PLAN.md`
 - `docs/V3_RUNTIME_DEPENDENCIES.md`
 - `docs/DEPLOYMENT.md`
-- the actual CloudBase version and source reported by the user
+- the actual CloudBase service, version, and source reported by the user
 
 Do not assume Railway is the current domestic deployment. Railway V2 is a frozen historical/rollback reference, and Railway V3 is an overseas test baseline.
 

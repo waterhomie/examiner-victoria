@@ -1,145 +1,134 @@
+import { useState } from "react";
 import { hasMarks, topFix, verdictChips } from "../../utils/feedbackView.js";
-import { MarkLegend, TranscriptSheet } from "../TranscriptSheet.jsx";
+import { MarkedText } from "../TranscriptSheet.jsx";
 import { Chip, Icon, Modal } from "../ui.jsx";
-
-function ListenButton({ text, onListen, label }) {
-  if (!text || !onListen) return null;
-  return (
-    <button className="spk" type="button" onClick={() => onListen(text)} aria-label={label}>
-      <Icon name="speaker" size={16} />
-    </button>
-  );
-}
+import { Clara, CoachActions, Listen, Recording, Ribbons, useReviewAudio } from "../CoachLayout.jsx";
 
 export function FixCard({ fix, onListen }) {
-  if (!fix) return null;
+  if (fix?.label !== "Top fix") return null;
   return (
-    <section className="fix-card" data-testid="top-fix">
-      <div className="fix-head">
-        <span className="kicker">{fix.label.toUpperCase()}</span>
-        <ListenButton text={fix.listen} onListen={onListen} label="Listen to the better phrase" />
+    <section className="fix panel" data-testid="top-fix">
+      <div className="flex">
+        <h2 className="eyebrow"><Icon name="target" /> Top fix</h2>
+        <Listen text={fix.listen} onListen={onListen} label="the better phrase" />
       </div>
       {fix.to ? (
-        <p className="fix-pair serif">
-          {fix.from ? <del className="mark-del">{fix.from}</del> : null}
-          {fix.from ? <span className="fix-arrow" aria-hidden="true">→</span> : null}
-          <ins className="mark-ins">{fix.to}</ins>
-        </p>
-      ) : (
-        <p className="fix-sentence">{fix.sentence}</p>
-      )}
+        <h3>
+          {fix.from && <><del>{fix.from}</del><Icon name="arrow" size={22} /></>}
+          <ins>{fix.to}</ins>
+        </h3>
+      ) : <p>{fix.sentence}</p>}
+      {fix.reason && <p>{fix.reason}</p>}
     </section>
   );
 }
 
-export function ReviewBody({ turn, onListen, showQuestion = true }) {
-  const feedback = turn.feedback;
+export function ReviewBody({ turn, audio, clip, children }) {
+  const { feedback, answer, source } = turn;
+  const marks = hasMarks(feedback);
+  const natural = feedback?.natural_version?.trim();
+  const [tab, setTab] = useState(marks ? "Changes" : "Original");
+  const tabs = ["Original", ...(marks ? ["Changes"] : []), ...(natural ? ["Natural"] : [])];
   const chips = verdictChips(feedback);
   const fix = topFix(feedback);
-  const extraTip = fix?.label === "Top fix" && feedback?.tip ? feedback.tip : "";
+  const tip = feedback?.tip;
+  return (
+    <div className="reviewgrid">
+      <section className="panel transcript" data-testid="transcript-sheet">
+        <div className="flex">
+          <h2>Your answer</h2>
+          <span className="tag"><Icon name={source === "audio" ? "mic" : "keyboard"} size={15} />
+            {source === "audio" ? "Spoken" : "Typed"}
+          </span>
+        </div>
+        {tabs.length > 1 && (
+          <div className="tabs" role="group" aria-label="Answer view">
+            {tabs.map(name => (
+              <button key={name} aria-pressed={name === tab} onClick={() => { audio?.stop(); setTab(name); }}>{name}</button>
+            ))}
+          </div>
+        )}
+        <p className="answer-copy">
+          {tab === "Changes" ? <MarkedText answer={answer} feedback={feedback} /> : tab === "Natural" ? natural : answer}
+        </p>
+        {tab === "Changes" && (
+          <div className="mark-key"><span>Original</span><span>Suggested</span><span>Filler</span></div>
+        )}
+        {audio && (tab === "Natural" ? (
+          <div className="player flex">
+            <small>Natural version</small>
+            <Listen text={natural} onListen={audio.listen} label="the natural version" />
+          </div>
+        ) : clip && (
+          <div className="player">
+            <small>Your recording</small>
+            <Recording clip={clip} duration={turn.duration} onPlay={audio.play} label="your recording" />
+          </div>
+        ))}
+      </section>
+      <aside className="coaching">
+        {chips.length > 0 && (
+          <div className="chip-row">{chips.map(chip => (
+            <Chip key={chip.text} tone={chip.tone}>{chip.icon && chip.icon + " "}{chip.text}</Chip>
+          ))}</div>
+        )}
+        {!feedback?.available ? (
+          <p className="notice">Feedback isn’t available for this answer. Your answer was saved.</p>
+        ) : !fix && !marks && !natural && <p className="notice">No specific correction was suggested for this answer.</p>}
+        <FixCard fix={fix} onListen={audio?.listen} />
+        {tip && (
+          <section className={fix?.label === "Top fix" ? "suggestion" : "suggestion priority"}>
+            <div className="byline"><Icon name="light" /> Next step</div>
+            <p>{tip}</p>
+          </section>
+        )}
+      </aside>
+      {children}
+    </div>
+  );
+}
+
+export function ReviewScreen({ turn, controller, actions, continuation }) {
+  const audio = useReviewAudio(controller);
   return (
     <>
-      {showQuestion ? (
-        <>
-          <p className="kicker">QUESTION</p>
-          <h2 className="serif review-question">{turn.question}</h2>
-        </>
-      ) : null}
-
-      {chips.length ? (
-        <div className="chip-row verdicts">
-          {chips.map((chip) => (
-            <Chip key={chip.text} tone={chip.tone}>{chip.icon ? `${chip.icon} ` : ""}{chip.text}</Chip>
-          ))}
-        </div>
-      ) : null}
-
-      {feedback && feedback.coaching && !feedback.available ? (
-        <p className="notice">Feedback isn't available for this answer. Your answer was saved.</p>
-      ) : null}
-
-      <TranscriptSheet answer={turn.answer} feedback={feedback} source={turn.source} />
-      {hasMarks(feedback) ? <MarkLegend /> : null}
-
-      <FixCard fix={fix} onListen={onListen} />
-      {!fix && feedback?.available ? <p className="notice good">Nothing to fix here. Well done.</p> : null}
-
-      {feedback?.natural_version || extraTip ? (
-        <div className="more">
-          {extraTip ? (
-            <details>
-              <summary>Next step</summary>
-              <p className="serif">{extraTip}</p>
-            </details>
-          ) : null}
-          {feedback?.natural_version ? (
-            <details>
-              <summary>Natural version</summary>
-              <div className="more-row">
-                <p className="serif">{feedback.natural_version}</p>
-                <ListenButton text={feedback.natural_version} onListen={onListen} label="Listen to the natural version" />
-              </div>
-            </details>
-          ) : null}
-        </div>
-      ) : null}
+      <section className="banner">
+        <Ribbons />
+        <div className="byline"><Clara /> Clara{continuation && " · Continued"}</div>
+        <h1>{turn.question}</h1>
+        <Listen text={turn.question} onListen={audio.listen} label="the question" />
+      </section>
+      <ReviewBody turn={turn} audio={audio} clip={controller.recordings.first}>
+        <CoachActions {...actions} />
+      </ReviewBody>
     </>
   );
 }
 
-export function ReadOnlyReviewSheet({ turns, index, onClose }) {
+export function ReadOnlyReviewSheet({ turns, index, part, onClose, swipe, step, inline = false }) {
   if (!turns?.length) return null;
-  return (
-    <Modal label={`Review question ${index}`} onClose={onClose}>
-      <section className="bottom-sheet history-review" data-testid="history-review">
-        <header className="sheet-bar history-review-head">
-          <div>
-            <span className="pill">Review · Q{index}</span>
-            <h2 className="serif review-question">{turns[0].question}</h2>
-          </div>
-          <button className="icon-btn" type="button" onClick={onClose} aria-label="Close review" data-testid="close-review">
-            <Icon name="close" />
-          </button>
-        </header>
-        <div className="paper-scroll history-review-scroll">
-          {turns.map((turn, i) => (
-            <section key={turn.id} data-testid="history-segment">
-              {turns.length > 1 ? <h3 className="kicker">{i === 0 ? "Main answer" : "Continuation"}</h3> : null}
-              <ReviewBody turn={turn} showQuestion={i > 0} />
-            </section>
-          ))}
+  const content = (
+    <section className={inline ? "history-review history-inline" : "bottom-sheet history-review"}
+      data-testid="history-review" data-step={step} {...swipe}>
+      <header className="sheet-bar history-review-head">
+        <div>
+          <span className="pill">{part} · Review · Q{index}</span>
+          <h2 className="serif review-question">{turns[0].question}</h2>
         </div>
-      </section>
-    </Modal>
-  );
-}
-
-export function ReviewScreen({ turn, index, complete, onRetake, onNext, onListen, onEnd, busy = "", embedded = false, onHide, retakeDisabled = false }) {
-  if (!turn) return null;
-  return (
-    <main className={`screen paper review${embedded ? " is-embedded" : ""}`} data-testid="review-screen">
-      <header className="bar">
-        <span className={embedded ? "kicker" : "pill"}>{embedded ? "Feedback · Question " : "Review · Q"}{index}</span>
-        <div className={embedded ? "desk-review-actions" : undefined}>
-          {onHide ? <button className="review-end" type="button" onClick={onHide}>Hide feedback</button> : null}
-          <button className="review-end" type="button" onClick={onEnd} disabled={retakeDisabled || busy === "sending" || busy === "marking"} data-testid="review-end">End</button>
-        </div>
-      </header>
-      <div className="paper-scroll">
-        <ReviewBody turn={turn} onListen={onListen} />
-      </div>
-      <footer className="cta">
-        <button className="btn ghost" type="button" onClick={onRetake} disabled={retakeDisabled} data-testid="retake-button">
-          <Icon name="replay" size={16} />
-          {embedded ? "Say question " + index + " again" : "Say it again"}
+        <button className="icon-btn" type="button" onClick={onClose} aria-label="Close review" data-testid="close-review">
+          <Icon name="close" />
         </button>
-        {!embedded || complete ? (
-          <button className="btn main" type="button" onClick={onNext} data-testid="next-button">
-            {complete ? "See my recap" : "Next"}
-            <Icon name="chevron" size={16} />
-          </button>
-        ) : null}
-      </footer>
-    </main>
+      </header>
+      <div className="paper-scroll history-review-scroll">
+        {turns.map((turn, i) => (
+          <section key={turn.id} data-testid="history-segment">
+            {turns.length > 1 ? <h3 className="kicker">{i === 0 ? "Main answer" : "Continuation"}</h3> : null}
+            {i > 0 && <h3 className="serif">{turn.question}</h3>}
+            <div className="coach history-coach"><ReviewBody turn={turn} /></div>
+          </section>
+        ))}
+      </div>
+    </section>
   );
+  return inline ? content : <Modal label={`Review question ${index}`} onClose={onClose}>{content}</Modal>;
 }

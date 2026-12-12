@@ -1,0 +1,70 @@
+/* One task at a time. Only the content scrolls between the header and controls. */
+.app:not(.is-desktop) > .screen {
+  height: 100vh; height: 100dvh; min-height: 0; overflow: hidden;
+}
+.app:not(.is-desktop) :is(.bar, .cta, .exam-controls) { flex: none; }
+.app:not(.is-desktop) > .screen > :is(.paper-scroll, .home-scroll, .exam-body, .call-body) {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+}
+.app:not(.is-desktop) :is(.home-scroll, .paper-scroll, .exam-body, .call-body) > * { flex-shrink: 0; }
+.app:not(.is-desktop) .cta { position: static; padding-top: 12px; }
+.app:not(.is-desktop) .paper .cta { border-top: 1px solid var(--ev-line); background: var(--ev-paper); }
+.app:not(.is-desktop) .exam-controls { padding-top: 18px; }
+.app:not(.is-desktop) .icon-btn { width: 42px; height: 42px; }
+.app:not(.is-desktop) .bar { gap: 8px; }
+.app:not(.is-desktop) .spk { width: 40px; height: 40px; flex-basis: 40px; }
+.app:not(.is-desktop) .dots button { height: 40px; }
+.app:not(.is-desktop) .trend-groups { display: grid; gap: 14px; }
+.app:not(.is-desktop) .trend-group + .trend-group { border-top: 1px solid var(--ev-line); padding-top: 12px; }
+.app:not(.is-desktop) .trend { gap: 5px; }
+.app:not(.is-desktop) .trend-col { flex-basis: 0; }
+
+.app:not(.is-desktop) .overlay {
+  inset: var(--visible-top, 0px) 0 auto; height: var(--visible-height, 100dvh);
+  padding: 10px; container-type: size;
+}
+.app:not(.is-desktop) :is(.bottom-sheet, .error-card) {
+  max-height: 100%; overflow-y: auto; overscroll-behavior: contain;
+}
+.app:not(.is-desktop) .type-form textarea { resize: none; height: clamp(72px, 30cqh, 220px); }
+@container (max-height: 430px) {
+  .bottom-sheet:has(.type-form) { padding: 10px 14px; }
+  .bottom-sheet:has(.type-form) .sheet-bar { margin-bottom: 4px; }
+  .type-form { gap: 8px; }
+  .type-form .hint.serif { max-height: 3em; overflow-y: auto; }
+  .type-form .btn { min-height: 44px; }
+}
+@container (max-height: 340px) {
+  .type-form p:not(.serif) { display: none; }
+  .type-form .hint.serif { max-height: 1.5em; }
+}
+@media (max-height: 660px) {
+  .app:not(.is-desktop) .call-body { padding: 16px; }
+  .app:not(.is-desktop) .monogram-lg { width: 72px; height: 72px; font-size: 34px; }
+  .app:not(.is-desktop) .checks { margin-top: 12px; gap: 6px; }
+  .app:not(.is-desktop) .exam-body { padding: 8px 16px; gap: 10px; }
+  .app:not(.is-desktop) .exam-controls { padding-bottom: calc(14px + var(--ev-safe-bottom)); }
+  .app:not(.is-desktop) .cue-card { padding: 12px 14px; }
+  .app:not(.is-desktop) .cue-title { font-size: 18px; }
+  .app:not(.is-desktop) .cue-card li { font-size: 14px; }
+}
+@media (min-width: 600px) {
+  .app:not(.is-desktop) > .screen { max-width: 760px; padding-inline: clamp(12px, 4vw, 36px); }
+  .app:not(.is-desktop) .exam-question { font-size: 32px; }
+  .app:not(.is-desktop) .paper-scroll { gap: 18px; }
+  .app:not(.is-desktop) .overlay { align-items: center; }
+  .app:not(.is-desktop) .bottom-sheet { max-width: 560px; }
+}
+
+/* History slides over the live question without unmounting the answer editor. */
+.app:not(.is-desktop) .overlay:has(.history-review) { padding: 0; }
+.app:not(.is-desktop) .bottom-sheet.history-review {
+  height: 100%; max-width: none; border-radius: 0; background: var(--ev-paper);
+  padding-top: max(20px, env(safe-area-inset-top)); overflow: hidden;
+}
+.app:not(.is-desktop) .history-review-scroll { flex: 1; overscroll-behavior: contain; }
+@media (prefers-reduced-motion: no-preference) {
+  .bottom-sheet.history-review { animation: review-enter .2s ease-out; }
+  .bottom-sheet.history-review[data-step="-1"] { --slide-from: 12%; }
+  @keyframes review-enter { from { transform: translateX(var(--slide-from, -12%)); opacity: .65; } }
+}

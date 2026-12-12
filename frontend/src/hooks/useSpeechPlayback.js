@@ -148,14 +148,21 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
     return blob;
   }, []);
 
-  const getSpeechBlob = useCallback((text, sessionId) => {
-    // Next and Replay can arrive while the review is warming the same audio.
+  const getSpeechBlob = useCallback(async (text, sessionId, requestId) => {
     const key = speechCacheKey(text);
     const pending = pendingBlobsRef.current;
-    if (!pending.has(key)) {
-      pending.set(key, fetchSpeechBlob(text, sessionId).finally(() => pending.delete(key)));
+    // The server accepts one synthesis per session. Share a matching warm-up,
+    // otherwise wait for it without playing a cancelled or superseded request.
+    while (!speechBlobCacheRef.current.has(key) && pending.has(sessionId)) {
+      const current = pending.get(sessionId);
+      if (current.key === key) return current.promise;
+      try { await current.promise; } catch { /* A failed warm-up needn't block playback. */ }
+      if (requestId != null && requestId !== speechRequestRef.current) return null;
     }
-    return pending.get(key);
+    if (speechBlobCacheRef.current.has(key)) return fetchSpeechBlob(text, sessionId);
+    const promise = fetchSpeechBlob(text, sessionId).finally(() => pending.delete(sessionId));
+    pending.set(sessionId, { key, promise });
+    return promise;
   }, [fetchSpeechBlob]);
 
   const playSpeech = useCallback(
@@ -173,7 +180,7 @@ export function useSpeechPlayback({ audioEnabled, onErrorChange }) {
         // Waiting in App would leave a continuation that a later stop cannot cancel.
         await (options.manual ? unlockAudio(true) : unlockPromiseRef.current);
         if (requestId !== speechRequestRef.current) return;
-        const blob = await getSpeechBlob(text, sessionId);
+        const blob = await getSpeechBlob(text, sessionId, requestId);
         if (requestId !== speechRequestRef.current) return;
         url = URL.createObjectURL(blob);
         await playAudioUrl(url);

@@ -1,5 +1,6 @@
 import { PART2_PREP_SECONDS, SAVED_TURNS_LIMIT } from "../config/appConfig.js";
 import { ERROR_KINDS } from "../utils/errors.js";
+import { shouldReview } from "../utils/feedbackView.js";
 import { isSessionComplete } from "../utils/sessionView.js";
 import { ACTIONS } from "./actions.js";
 import { initialState, SCREENS } from "./initialState.js";
@@ -34,7 +35,7 @@ export function appReducer(state = initialState, action) {
       const snapshot = action.snapshot || {};
       if (!snapshot.session) return state;
       const turns = Array.isArray(snapshot.turns) ? snapshot.turns : [];
-      const review = turns.find((turn) => turn.id === snapshot.reviewTurnId && turn.feedback?.coaching);
+      const review = turns.find((turn) => turn.id === snapshot.reviewTurnId && shouldReview(snapshot.trainingMode || state.trainingMode, turn));
       const retake = review && snapshot.retake?.turnId === review.id ? snapshot.retake : null;
       const pendingAnswer = snapshot.pendingAnswer?.answer ? snapshot.pendingAnswer : null;
       const draftText = (!snapshot.retake || retake) && typeof snapshot.draftText === "string" ? snapshot.draftText : "";
@@ -105,8 +106,9 @@ export function appReducer(state = initialState, action) {
 
     case ACTIONS.ANSWER_SUCCEEDED: {
       const { data, turn } = action;
-      const turns = [...state.turns, turn].slice(-SAVED_TURNS_LIMIT);
-      const coaching = Boolean(turn.feedback?.coaching);
+      const clarification = turn.phase === "part3" && turn.feedback?.kind === "clarification";
+      const turns = clarification ? state.turns : [...state.turns, turn].slice(-SAVED_TURNS_LIMIT);
+      const coaching = shouldReview(state.trainingMode, turn);
       const startPrep = Boolean(data.start_prep_timer) || (data.session?.phase === "part2_long" && state.session?.phase !== "part2_long");
       const complete = isSessionComplete(data.session);
       let screen = state.screen;
@@ -119,7 +121,7 @@ export function appReducer(state = initialState, action) {
         session: data.session,
         turns,
         draftText: "",
-        activeTurnId: turn.id,
+        activeTurnId: clarification ? state.activeTurnId : turn.id,
         nextSpeech: data.spoken_text || "",
         marking: null,
         prepPending: startPrep || (data.session?.phase === "part2_long" && state.prepPending),
@@ -154,7 +156,7 @@ export function appReducer(state = initialState, action) {
     case ACTIONS.RETAKE_DONE: {
       const attempt = { text: action.text, duration: action.duration, source: action.source };
       const turns = state.turns.map((turn) => (turn.id === action.turnId
-        ? { ...turn, retakes: [...(turn.retakes || []), attempt].slice(-3) }
+        ? { ...turn, attemptCount: (turn.attemptCount ?? turn.retakes?.length ?? 0) + 1, retakes: [...(turn.retakes || []), attempt].slice(-3) }
         : turn));
       return {
         ...state,

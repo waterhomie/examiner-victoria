@@ -12,7 +12,19 @@ export function Modal({ label, labelledBy, role = "dialog", onClose, children })
       dialog.setAttribute("open", "");
       dialog.querySelector("button, textarea")?.focus();
     }
+    // A phone keyboard can shrink the visual viewport without resizing the layout.
+    const viewport = window.visualViewport;
+    function fitDialog() {
+      if (!viewport || viewport.scale !== 1) return;
+      dialog.style.setProperty("--visible-height", `${viewport.height}px`);
+      dialog.style.setProperty("--visible-top", `${viewport.offsetTop}px`);
+    }
+    fitDialog();
+    viewport?.addEventListener("resize", fitDialog);
+    viewport?.addEventListener("scroll", fitDialog);
     return () => {
+      viewport?.removeEventListener("resize", fitDialog);
+      viewport?.removeEventListener("scroll", fitDialog);
       dialog.close?.();
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
@@ -49,6 +61,19 @@ export function Modal({ label, labelledBy, role = "dialog", onClose, children })
 }
 
 const PATHS = {
+  arrow: <><path d="M4 12h16m-7-7 7 7-7 7"/></>,
+  chat: <><path d="M20 10.5c0 4.3-3.8 7.5-8.6 7.5a12 12 0 01-3.3-.5L3 20l1.2-5A7.3 7.3 0 013 10.5C3 6.2 6.8 3 11.5 3S20 6.2 20 10.5Z"/><path d="M8 9h7m-7 3h4"/></>,
+  card: <><rect x="4" y="5" width="16" height="16" rx="3"/><path d="M8 2h8m-8 8h8m-8 4h5"/></>,
+  discuss: <><path d="M12 15H8l-5 3 1-5a6 6 0 01-1.5-4C2.5 5.5 6 3 10 3s7.5 2.5 7.5 6v1"/><path d="M21 16a5 4.5 0 10-5 4.5l2-.4 3.5 1.4-.9-3.5z"/></>,
+  bars: <><path d="M3 9v6m4-10v14m5-17v20m5-16v12m4-9v6"/></>,
+  book: <><path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15"/></>,
+  note: <><path d="M10 17V5l11-2v12M10 9l11-2"/><ellipse cx="6.5" cy="17.5" rx="3.5" ry="2.8"/><ellipse cx="17.5" cy="15.5" rx="3.5" ry="2.8"/></>,
+  sun: <><path d="M2 17h20m-17 4h14M6 17a6 6 0 0112 0M12 3v4M3 7l3 3m15-3-3 3"/></>,
+  light: <><path d="M9 17c0-3-4-3.3-4-8a7 7 0 0114 0c0 4.7-4 5-4 8zM10 21h4M12 17v-6l-2-2m2 2 2-2"/></>,
+  target: <><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
+  history: <><path d="M4 10a8.5 8.5 0 118 10.5A9 9 0 014 16m0-6V4m0 6h6m2-3v5l4 2"/></>,
+  spark: <><path d="M10 4c1 6 2 8 8 9-6 1-7 3-8 9-1-6-2-8-8-9 6-1 7-3 8-9ZM19 2v6m-3-3h6"/></>,
+  pause: <path d="M8 5v14m8-14v14" strokeWidth="4" />,
   mic: <><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></>,
   replay: <><path d="M4 12a8 8 0 1 0 2.4-5.7" /><path d="M4 4v4h4" /></>,
   keyboard: <><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></>,

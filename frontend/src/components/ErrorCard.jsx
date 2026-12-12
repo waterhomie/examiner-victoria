@@ -107,7 +107,7 @@ export function VoiceBanner({ message, onRetry, onDismiss }) {
       <Icon name="speaker" size={16} />
       <span>
         <b>Clara can't speak right now</b>
-        <small>The question is shown as text.</small>
+        <small>You can keep practising without audio.</small>
       </span>
       <button type="button" onClick={onRetry}>Try again</button>
       <button type="button" onClick={onDismiss} aria-label="Dismiss"><Icon name="close" size={14} /></button>

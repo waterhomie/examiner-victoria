@@ -49,16 +49,18 @@ def choose_part1_followups(session: ExamSession, answer: str) -> list[str]:
 
 
 def is_clarification_request(answer: str) -> bool:
-    normalized = answer.lower()
-    patterns = [
-        r"\bi don't understand\b",
-        r"\bi do not understand\b",
-        r"\bwhat do you mean\b",
-        r"\bcould you (repeat|rephrase|explain)\b",
-        r"\bcan you (repeat|rephrase|explain)\b",
-        r"\bplease (repeat|rephrase|explain)\b",
-    ]
-    return any(re.search(pattern, normalized) for pattern in patterns)
+    text = answer.casefold().replace("’", "'").strip(" .?!")
+    text = re.sub(r"^(?:i(?:'m| am) sorry|sorry|excuse me)[, .!]+", "", text)
+    text = re.sub(r"^i (?:didn't|did not) (?:catch|hear) (?:that|the question)[,.!? ]+", "", text)
+    # Match requests addressed to the examiner, leaving substantive answers
+    # such as "I don't understand why people avoid public transport" scoreable.
+    return bool(re.fullmatch(
+        r"(?:(?:could|can|would) you (?:please )?|please )"
+        r"(?:(?:repeat|rephrase|explain)\b[^.!?]*|say (?:it|that|the question) again)"
+        r"|what do you mean(?: by [^.!?]+)?"
+        r"|i (?:don't|do not) understand(?: (?:that|the question|your question))?",
+        text.removesuffix(", please").removesuffix(" please"),
+    ))
 
 
 def rephrase_question(question: str) -> str:
@@ -255,9 +257,6 @@ def handle_part3_phase(
     previous_question: str,
 ) -> tuple[str, bool]:
     current_question = session.part3_questions[-1] if session.part3_questions else previous_question
-    if is_clarification_request(answer):
-        return rephrase_question(current_question), False
-
     session.part3_history.append({"question": current_question, "answer": answer})
     session.part3_index = len(session.part3_history)
     if session.part3_index < session.part3_target_count:

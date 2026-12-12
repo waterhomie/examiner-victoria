@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
@@ -9,6 +10,8 @@ const proxy = {
 };
 
 export default defineConfig({
+  // Match Vite's resolved module paths when a Windows junction points to another drive.
+  root: realpathSync(new URL(".", import.meta.url)),
   plugins: [react()],
   server: {
     port: 5173,

@@ -3,10 +3,12 @@ param(
     [string]$BackendUrl,
     [Parameter(Mandatory = $true)]
     [string]$FrontendUrl,
-    [string]$AdminToken = ""
+    [string]$AdminToken = "",
+    [string]$QuestionBankSeason = ""
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "_common.ps1")
 
 function Normalize-Url {
     param([string]$Url)
@@ -25,17 +27,9 @@ if ($health.status -ne "ok") {
     throw "Backend health check returned unexpected status: $($health | ConvertTo-Json -Compress)"
 }
 Write-Host "Backend health: ok" -ForegroundColor Green
-if ($null -ne $health.config) {
-    if (-not $health.config.api_key_configured) {
-        throw "Backend API_KEY is not configured. Set API_KEY before public testing."
-    }
-    if (-not $health.config.admin_token_configured) {
-        throw "Backend ADMIN_TOKEN is not configured. Set ADMIN_TOKEN before public telemetry testing."
-    }
-    Write-Host "Backend model: $($health.config.model), transcription: $($health.config.transcription_model)" -ForegroundColor Green
-}
-if ($null -ne $health.limits) {
-    Write-Host "Backend limits: audio $($health.limits.max_audio_upload_mb) MB, rate $($health.limits.rate_limit_per_minute)/min" -ForegroundColor Green
+$diagnostics = Invoke-RestMethod -Uri "$backend/api/diagnostics/runtime" -TimeoutSec 20
+if ($diagnostics.status -ne "ok" -or -not $diagnostics.frontend_available) {
+    throw "The deployed backend cannot serve the frontend build."
 }
 
 $corsHeaders = @{
@@ -61,23 +55,7 @@ if ($allowedOrigin -eq "*") {
     Write-Host "CORS preflight: $allowedOrigin" -ForegroundColor Green
 }
 
-$bank = Invoke-RestMethod -Uri "$backend/api/question-bank" -TimeoutSec 20
-if ($bank.part2_total_cards -ne 73) {
-    throw "Unexpected Part 2 card count: $($bank.part2_total_cards)"
-}
-if ($bank.part3_reference_questions -lt 300) {
-    throw "Unexpected Part 3 reference question count: $($bank.part3_reference_questions)"
-}
-Write-Host "Question bank: $($bank.part1_total_questions) Part 1 questions, $($bank.part2_total_cards) Part 2 cards, $($bank.part3_reference_questions) Part 3 references" -ForegroundColor Green
-
-$options = Invoke-RestMethod -Uri "$backend/api/practice-options" -TimeoutSec 20
-if ($options.part1_topics.Count -lt 30) {
-    throw "Unexpected Part 1 option count: $($options.part1_topics.Count)"
-}
-if ($options.cue_cards.Count -ne 73) {
-    throw "Unexpected cue-card option count: $($options.cue_cards.Count)"
-}
-Write-Host "Practice options: $($options.part1_topics.Count) Part 1 topics, $($options.cue_cards.Count) cue cards" -ForegroundColor Green
+$season = Get-CheckQuestionBankSeason -BackendUrl $backend -QuestionBankSeason $QuestionBankSeason
 
 Invoke-RestMethod `
     -Method Post `
@@ -115,39 +93,14 @@ if ($AdminToken) {
     Write-Host "Telemetry summary token check skipped. Pass -AdminToken to verify the protected summary payload." -ForegroundColor Yellow
 }
 
-$sessionResponse = Invoke-RestMethod `
-    -Method Post `
-    -Uri "$backend/api/sessions" `
-    -ContentType "application/json" `
-    -Body '{"practice_mode":true,"answer_expansion_mode":true,"voice_playback_enabled":false}' `
-    -TimeoutSec 20
-if ($sessionResponse.session.phase -ne "identity") {
-    throw "Session smoke test did not start in identity phase."
-}
-
-$answerBody = @{
-    session = $sessionResponse.session
-    answer = "You can call me Alex."
-    source = "text"
-    duration = $null
-} | ConvertTo-Json -Depth 30 -Compress
-$answerResponse = Invoke-RestMethod `
-    -Method Post `
-    -Uri "$backend/api/answer" `
-    -ContentType "application/json" `
-    -Body $answerBody `
-    -TimeoutSec 20
-if ($answerResponse.session.phase -ne "part1") {
-    throw "Answer smoke test did not advance to Part 1."
-}
-Write-Host "Core API flow: session start -> identity answer -> Part 1" -ForegroundColor Green
+Test-CheckSessionFlow -BackendUrl $backend -Season $season
 
 $frontendResponse = Invoke-WebRequest -UseBasicParsing -Uri $frontend -TimeoutSec 20
 if ($frontendResponse.StatusCode -lt 200 -or $frontendResponse.StatusCode -ge 400) {
     throw "Frontend returned HTTP $($frontendResponse.StatusCode)"
 }
-if ($frontendResponse.Content -notmatch "Examiner Victoria") {
-    throw "Frontend HTML does not look like Examiner Victoria."
+if ($frontendResponse.Content -notmatch "<title>Say It Again[^<]*</title>") {
+    throw "Frontend HTML is missing the Say It Again title."
 }
 Write-Host "Frontend status: HTTP $($frontendResponse.StatusCode)" -ForegroundColor Green
 

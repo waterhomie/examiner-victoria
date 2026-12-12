@@ -1,38 +1,60 @@
 import { useMemo } from "react";
 import { topFix } from "../../utils/feedbackView.js";
 import { parseReport } from "../../utils/reportView.js";
-import { countWords } from "../../utils/sessionView.js";
+import { countWords, questionsFor } from "../../utils/sessionView.js";
 import { Icon } from "../ui.jsx";
 
-function SessionTrend({ turns }) {
-  const scored = turns.filter((turn) => turn.phase !== "identity");
-  if (scored.length < 2) return null;
-  const words = scored.map((turn) => turn.feedback?.word_count ?? countWords(turn.answer));
-  const max = Math.max(...words, 1);
+function SessionTrend({ turns, evidence }) {
+  const questions = questionsFor(turns);
+  if (!questions.length) return null;
+  const hasContinuation = questions.some((question) => question.turns.length > 1);
+  const summary = hasContinuation
+    ? (evidence || "").replace(/^(\d+) scored answers,/, `${questions.length} ${questions.length === 1 ? "question" : "questions"}, $1 submissions,`)
+    : evidence;
+  const groups = new Map();
+  let max = 1;
+  for (const { part, index, turns: segments } of questions) {
+    const words = segments.reduce((sum, turn) => sum + (turn.feedback?.word_count ?? countWords(turn.answer)), 0);
+    if (!groups.has(part)) groups.set(part, []);
+    groups.get(part).push({ index, words });
+    max = Math.max(max, words);
+  }
   return (
-    <section className="recap-block" aria-label="This session">
+    <section className="recap-block session-trend" aria-label="This session">
       <p className="kicker">THIS SESSION</p>
-      <div className="trend">
-        {scored.map((turn, index) => (
-          <div className="trend-col" key={turn.id}>
-            <span className="trend-bar" style={{ height: `${Math.max(8, (words[index] / max) * 64)}px` }} />
-            <b>Q{index + 1}</b>
-            <small>{words[index]}w</small>
-          </div>
-        ))}
-      </div>
-      <p className="hint">Words per answer. Longer answers give more to mark.</p>
+      {summary ? <p className="hint">{summary}</p> : null}
+      {questions.length > 1 || !evidence ? (
+        <div className="trend-groups">
+          {[...groups].map(([part, items]) => (
+            <div className="trend-group" key={part}>
+              <b className="hint">{part} · Words per question</b>
+              <div className="trend">
+                {items.map(({ index, words }) => (
+                  <div className="trend-col" key={index}>
+                    <span className="trend-bar" style={{ height: `${Math.max(8, (words / max) * 64)}px` }} />
+                    <b>Q{index}</b>
+                    <small>{words}</small>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : null}
+      {hasContinuation ? (
+        <p className="hint">Part 2 Q1 includes your continuation.</p>
+      ) : null}
     </section>
   );
 }
 
-export function RecapScreen({ state, desktop = false, onRetry, onHome, onDownload, onListen }) {
+export function RecapScreen({ state, voiceNotice, desktop = false, onRetry, onHome, onDownload, onListen }) {
   const { report, reportStatus, turns } = state;
   const parsed = useMemo(() => parseReport(report), [report]);
   const phrases = useMemo(() => {
     const fromTurns = turns.map((turn) => topFix(turn.feedback)).filter((fix) => fix?.to).map((fix) => fix.to);
-    const fromReport = parsed.examples.map((example) => example.better);
-    return [...new Set([...fromTurns, ...fromReport])].slice(0, 6);
+    const examples = new Set(parsed.examples.map((example) => example.better));
+    return [...new Set(fromTurns)].filter((phrase) => !examples.has(phrase)).slice(0, 6);
   }, [parsed.examples, turns]);
 
   const layout = desktop ? " recap-desktop" : "";
@@ -67,8 +89,9 @@ export function RecapScreen({ state, desktop = false, onRetry, onHome, onDownloa
   return (
     <main className={"screen paper recap" + layout} data-testid="recap-screen">
       <div className="paper-scroll recap-scroll">
+        {voiceNotice}
         <section className="recap-hero ink">
-          <p className="kicker">ONE THING TO FIX TODAY</p>
+          <p className="kicker">{state.trainingMode === "mock" ? "MOCK REPORT" : "PRACTICE RECAP"} · ONE THING TO FIX TODAY</p>
           <h1 className="serif">{parsed.oneThing || "Keep practising full answers with a reason and an example."}</h1>
         </section>
 
@@ -83,7 +106,35 @@ export function RecapScreen({ state, desktop = false, onRetry, onHome, onDownloa
               ))}
             </section>
 
-            <SessionTrend turns={turns} />
+            <SessionTrend turns={turns} evidence={parsed.evidence} />
+
+            {parsed.problems.length ? (
+              <section className="recap-block" aria-label="Recurring issues">
+                <p className="kicker">RECURRING ISSUES</p>
+                <ol className="tasks">
+                  {parsed.problems.map((problem, i) => <li key={i}>{problem}</li>)}
+                </ol>
+              </section>
+            ) : null}
+
+            {parsed.examples.length ? (
+              <section className="recap-block" aria-label="Corrected examples">
+                <p className="kicker">CORRECTED EXAMPLES</p>
+                {parsed.examples.map(({ original, better }, i) => (
+                  <div className="recap-example" key={i}>
+                    <p className="hint">Original</p>
+                    <p className="serif">{original}</p>
+                    <p className="hint">Natural version</p>
+                    <div className="more-row">
+                      <p className="serif">{better}</p>
+                      <button className="spk" type="button" onClick={() => onListen(better)} aria-label={`Listen to example ${i + 1}`}>
+                        <Icon name="speaker" size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ) : null}
 
             {phrases.length ? (
               <section className="recap-block" aria-label="Phrases to keep">
@@ -105,7 +156,7 @@ export function RecapScreen({ state, desktop = false, onRetry, onHome, onDownloa
               <section className="recap-block" aria-label="Next time">
                 <p className="kicker">NEXT TIME</p>
                 <ol className="tasks">
-                  {parsed.tasks.map((task) => <li key={task}>{task}</li>)}
+                  {parsed.tasks.map((task, i) => <li key={i}>{task}</li>)}
                 </ol>
               </section>
             ) : null}

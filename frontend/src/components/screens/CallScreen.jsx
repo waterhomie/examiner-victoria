@@ -46,6 +46,7 @@ export function CallScreen({ state, desktop = false, onCall, onBack }) {
   const mic = useMicPermission();
   const health = state.health;
   const type = PRACTICE_TYPES.find((item) => item.value === state.practiceType);
+  const detail = state.practiceType === "part1" ? state.part1Topic : state.practiceType === "full" ? "" : state.cueCardTitle;
   const starting = state.busy === "starting";
   const micState = mic === "granted" ? "ok" : mic === "denied" || mic === "unsupported" ? "bad" : "wait";
   const micDetail = {
@@ -64,13 +65,18 @@ export function CallScreen({ state, desktop = false, onCall, onBack }) {
   );
   const checks = (
     <>
+      {detail && <p className="call-selection">{detail}</p>}
       <ul className="checks">
         <Check state={micState} title={mic === "granted" ? "Microphone ready" : "Microphone"} detail={micDetail} />
         <Check
           state={netState}
           title={netState === "ok" ? "Connection OK" : netState === "bad" ? "Can't reach Clara" : "Checking connection"}
         />
-        <Check state="tip" title="Turn your volume up" detail="Clara asks every question out loud" />
+        {state.audioEnabled ? (
+          <Check state="tip" title="Turn your volume up" detail="Clara asks every question out loud" />
+        ) : (
+          <Check state="tip" title="Clara’s voice is off" detail="You can read each question on screen" />
+        )}
       </ul>
 
       {state.error ? <p className="call-error" role="alert">{state.error.message}</p> : null}
@@ -89,7 +95,7 @@ export function CallScreen({ state, desktop = false, onCall, onBack }) {
         <button className="icon-btn" type="button" onClick={onBack} aria-label="Back" disabled={starting}>
           <Icon name="back" />
         </button>
-        <span className="pill">{state.trainingMode === "mock" ? "Mock" : "Practice"} · {type?.title}</span>
+        <span className="pill">{state.trainingMode === "mock" ? "Mock" : "Practice"} · {state.trainingMode === "mock" && type?.mockTitle ? type.mockTitle : type?.title}</span>
         <span className="icon-btn-spacer" />
       </header>
 

@@ -97,6 +97,22 @@ class AnswerFeedbackTests(unittest.TestCase):
         self.assertTrue(feedback.correction.quote_in_answer)
         self.assertIsNone(feedback.pace)
 
+    def test_explained_change_keeps_reason_and_requires_an_exact_quote(self):
+        sentence = 'Change “Trailers has” to “Trailers have” because “trailers” is plural.'
+
+        def feedback(answer):
+            return build_answer_feedback(
+                answer=answer, phase="part3", source="text", duration=None,
+                words_per_minute=None, word_count=4, practice_mode=True,
+                correction=sentence, tip=None, natural_version=None, feedback_available=True,
+            ).correction
+
+        fix = feedback("Trailers has an influence.")
+        self.assertTrue(fix.quote_in_answer)
+        self.assertEqual(fix.replacement, "Trailers have")
+        self.assertEqual(fix.sentence, sentence)
+        self.assertIsNone(feedback("Trailers have an influence.").quote)
+
     def test_part2_long_upgrade_produces_word_edits(self):
         answer = (
             "I am work in a small shop near my house. I meet many people there. "

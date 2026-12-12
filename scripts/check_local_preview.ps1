@@ -2,10 +2,12 @@ param(
     [int]$Port = 5174,
     [string]$TunnelUrl = "",
     [switch]$UseSavedTunnel,
-    [switch]$CoreApiFlow
+    [switch]$CoreApiFlow,
+    [string]$QuestionBankSeason = ""
 )
 
 $ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "_common.ps1")
 
 function Resolve-RealPath {
     param([Parameter(Mandatory = $true)][string]$Path)
@@ -51,53 +53,7 @@ function Check-Api {
         throw "$Name API health returned unexpected status: $($health | ConvertTo-Json -Compress)"
     }
     Write-Host "$Name API health: ok" -ForegroundColor Green
-    if ($null -ne $health.config) {
-        Write-Host "$Name model: $($health.config.model), transcription: $($health.config.transcription_model), API key configured: $($health.config.api_key_configured)" -ForegroundColor Green
-    }
-
-    $bank = Invoke-RestMethod -Uri "$BaseUrl/api/question-bank" -TimeoutSec 20
-    if ($bank.part2_total_cards -ne 73) {
-        throw "$Name unexpected Part 2 card count: $($bank.part2_total_cards)"
-    }
-    if ($bank.part3_reference_questions -lt 300) {
-        throw "$Name unexpected Part 3 reference question count: $($bank.part3_reference_questions)"
-    }
-    Write-Host "$Name question bank: $($bank.part1_total_questions) Part 1, $($bank.part2_total_cards) Part 2, $($bank.part3_reference_questions) Part 3" -ForegroundColor Green
-}
-
-function Check-CoreApiFlow {
-    param(
-        [Parameter(Mandatory = $true)][string]$Name,
-        [Parameter(Mandatory = $true)][string]$BaseUrl
-    )
-
-    $sessionResponse = Invoke-RestMethod `
-        -Method Post `
-        -Uri "$BaseUrl/api/sessions" `
-        -ContentType "application/json" `
-        -Body '{"practice_mode":true,"answer_expansion_mode":true,"voice_playback_enabled":false}' `
-        -TimeoutSec 30
-    if ($sessionResponse.session.phase -ne "identity") {
-        throw "$Name session did not start in identity phase."
-    }
-
-    $answerBody = @{
-        session = $sessionResponse.session
-        answer = "You can call me Alex."
-        source = "text"
-        duration = $null
-    } | ConvertTo-Json -Depth 30 -Compress
-
-    $answerResponse = Invoke-RestMethod `
-        -Method Post `
-        -Uri "$BaseUrl/api/answer" `
-        -ContentType "application/json" `
-        -Body $answerBody `
-        -TimeoutSec 60
-    if ($answerResponse.session.phase -ne "part1") {
-        throw "$Name answer flow did not advance to Part 1."
-    }
-    Write-Host "$Name core API flow: session -> identity answer -> Part 1" -ForegroundColor Green
+    Get-CheckQuestionBankSeason -BackendUrl $BaseUrl -QuestionBankSeason $QuestionBankSeason
 }
 
 $repoRoot = Resolve-RealPath (Join-Path $PSScriptRoot "..")
@@ -129,9 +85,9 @@ foreach ($target in $targets) {
     Write-Host ""
     Write-Host "$($target.Name): $($target.Url)" -ForegroundColor Cyan
     Check-Frontend -Name $target.Name -BaseUrl $target.Url
-    Check-Api -Name $target.Name -BaseUrl $target.Url
+    $season = Check-Api -Name $target.Name -BaseUrl $target.Url
     if ($CoreApiFlow) {
-        Check-CoreApiFlow -Name $target.Name -BaseUrl $target.Url
+        Test-CheckSessionFlow -BackendUrl $target.Url -Season $season
     }
 }
 

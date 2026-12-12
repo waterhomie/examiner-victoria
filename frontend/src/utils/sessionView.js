@@ -67,15 +67,40 @@ export function partLabel(phase) {
   return "Part 1";
 }
 
-// Progress dots for the current part only. Counts are derived from fields the
-// backend already sends; when a count is unknown we fall back to a short bar.
+// Mock opens with a work/study question outside the follow-up queue.
+// Until it is populated, expect two personal questions and the selected topic.
+export function part1Total(session) {
+  const queued = session?.part1_queue?.length;
+  if (session?.practice_mode !== false) return queued || 4;
+  return 1 + (queued || 2 + (session.part1_secondary_questions?.length || 3));
+}
+
+// A long turn and its continuation are two submissions for one question.
+// Use the answered phase, since the live session may already be in the next part.
+export function questionsFor(turns) {
+  const questions = [];
+  for (const turn of turns) {
+    if (turn.phase === "identity") continue;
+    const previous = questions.at(-1);
+    if (turn.phase === "part2_long" && previous?.turns[0].phase === "part2_long") {
+      previous.turns.push(turn);
+      continue;
+    }
+    const part = partLabel(turn.phase);
+    const index = turn.phase === "part2_followup" ? 2 : previous?.part === part ? previous.index + 1 : 1;
+    questions.push({ part, index, turns: [turn] });
+  }
+  return questions;
+}
+
 export function progressFor(session) {
   if (!session) return { label: "", total: 0, current: 0 };
   const phase = session.phase;
-  if (phase === "identity") return { label: "Part 1", total: 1, current: 1 };
+  if (phase === "identity") return { label: "Introduction", total: 0, current: 0 };
   if (phase === "part1") {
-    const total = Math.max(1, session.part1_queue?.length || 4);
-    const current = Math.min(total, Math.max(1, session.part1_index || 1));
+    const total = part1Total(session);
+    const offset = session.practice_mode === false ? 1 : 0;
+    const current = Math.min(total, Math.max(1, (session.part1_index || 0) + offset));
     return { label: "Part 1", total, current };
   }
   if (phase === "part2_long") return { label: "Part 2", total: 2, current: 1 };
@@ -85,7 +110,7 @@ export function progressFor(session) {
     const current = Math.min(total, (session.part3_index || 0) + 1);
     return { label: "Part 3", total, current };
   }
-  return { label: "Done", total: 1, current: 1 };
+  return { label: "Done", total: 0, current: 0 };
 }
 
 // Map completed dots in the current part to saved coaching turns. Nothing in
@@ -96,17 +121,16 @@ export function progressReviewDisabled({ recording, transcribing, busy, retake, 
 
 export function reviewableTurnsForProgress({ session, turns = [], trainingMode }) {
   if (!session || trainingMode !== "practice") return {};
-  const { current } = progressFor(session);
-  const phase = session.phase;
+  const { label, current } = progressFor(session);
   const reviewable = {};
-  if (phase === "part1") {
-    turns.filter((turn) => turn.phase === "part1" && turn.feedback?.coaching).forEach((turn, index) => {
-      if (index + 1 < current) reviewable[index + 1] = [turn];
-    });
-  } else if (phase === "part2_followup" && current > 1) {
-    const longTurns = turns.filter((turn) => turn.phase === "part2_long" && turn.feedback?.coaching);
-    if (longTurns.length) reviewable[1] = longTurns;
-  } else if (phase === "part3") {
+  if (session.phase !== "part3") {
+    for (const question of questionsFor(turns)) {
+      if (question.part !== label || question.index >= current) continue;
+      const coached = question.turns.filter((turn) => turn.feedback?.coaching);
+      if (coached.length) reviewable[question.index] = coached;
+    }
+  } else {
+    // Older sessions may include unscored clarification turns. Match scored history in order.
     const part3Turns = turns.filter((turn) => turn.phase === "part3" && turn.feedback?.coaching);
     const history = session.part3_history || [];
     let cursor = 0;
@@ -121,8 +145,25 @@ export function reviewableTurnsForProgress({ session, turns = [], trainingMode }
   return reviewable;
 }
 
+// Dots restart at each part, but swiping can go back across part boundaries.
+// Reuse the dot mapping for the active part (including Part 3 clarifications).
+export function reviewHistoryFor({ session, turns = [], trainingMode }, reviewable) {
+  if (!session || trainingMode !== "practice" || isSessionComplete(session)) return [];
+  const { label } = progressFor(session);
+  const history = [];
+  for (const question of questionsFor(turns)) {
+    if (question.part === label) break;
+    const coached = question.turns.filter(turn => turn.feedback?.coaching);
+    if (coached.length) history.push({ ...question, turns: coached });
+  }
+  for (const [index, group] of Object.entries(reviewable)) {
+    history.push({ part: label, index: Number(index), turns: group });
+  }
+  return history;
+}
+
 export function countWords(text) {
-  return (String(text || "").match(/[A-Za-z']+/g) || []).length;
+  return (String(text || "").match(/[A-Za-z]+(?:['’][A-Za-z]+)*/g) || []).length;
 }
 
 export function formatClock(seconds) {

@@ -64,13 +64,13 @@ function examples(lines) {
   const out = [];
   let pending = null;
   lines.forEach((raw) => {
-    const line = raw.replace(/^>\s?/, "").trim();
+    const line = clean(raw.trim().replace(/^>\s?/, ""));
     const original = line.match(/^Original:\s*(.+)$/i);
     const better = line.match(/^Better:\s*(.+)$/i);
     if (original) pending = { original: original[1].trim(), better: "" };
     if (better && pending) {
       pending.better = better[1].trim();
-      if (!/not available/i.test(pending.original)) out.push(pending);
+      if (!/^not available in rule-based fallback/i.test(pending.original)) out.push(pending);
       pending = null;
     }
   });
@@ -102,7 +102,7 @@ export function parseReport(markdown) {
     problems,
     examples: examples(find(map, "corrected examples")),
     tasks,
-    evidence: boldValue(summary, "Evidence used"),
+    evidence: boldValue(summary, "Evidence used").replace(/^1 scored answers,/, "1 scored answer,"),
   };
   parsed.ok = Boolean(band || problems.length || tasks.length);
   return parsed;
