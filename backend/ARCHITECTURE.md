@@ -176,6 +176,6 @@ The planned version-neutral repository migration is complete:
 - current operating documentation uses `docs/`;
 - question-bank data uses `backend/question_bank/` with explicit package exports;
 - root `validate_question_bank.py` remains the stable project-level verification command;
-- `v2/` contains frozen historical evidence only.
+- `archive/v2/` contains frozen historical evidence only.
 
 No further structural refactor is currently planned. Future work should be driven by user feedback, product value, reliability, and portfolio evidence rather than directory aesthetics.

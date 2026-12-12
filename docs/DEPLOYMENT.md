@@ -1,6 +1,6 @@
 # Examiner Victoria V4 deployment
 
-> Active runtime source and tooling are in top-level `frontend/`, `backend/`, and `scripts/`. The `v2/` directory contains frozen historical evidence only. [V3 Current Status](V3_CURRENT_STATUS.md) is a historical snapshot; its online entry has changed.
+> Active runtime source and tooling are in top-level `frontend/`, `backend/`, and `scripts/`. The `archive/v2/` directory contains frozen historical evidence only. [V3 Current Status](V3_CURRENT_STATUS.md) is a historical snapshot; its online entry has changed.
 
 The GitHub source repository is [`waterhomie/say-it-again`](https://github.com/waterhomie/say-it-again). Examiner Victoria uses one Docker container: Vite builds the React frontend, FastAPI serves the resulting static files, and the same HTTPS origin exposes `/api`. This deployment shape is supported on CloudBase Run and remains compatible with Railway.
 
