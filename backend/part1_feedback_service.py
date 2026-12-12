@@ -82,8 +82,10 @@ def _content_roots(tokens: list[str]) -> tuple[str, ...]:
     for word in tokens:
         if word in GRAMMAR_WORDS:
             continue
-        # Handle common plural/third-person forms such as park/parks and relax/relaxes.
-        if word.endswith("ies"):
+        # Keep inflections of the same content word together when checking meaning.
+        if word == "taught":
+            root = "teach"
+        elif word.endswith("ies"):
             root = word[:-3] + "y"
         elif re.search(r"(?:s|x|z|ch|sh)es$", word):
             root = word[:-2]

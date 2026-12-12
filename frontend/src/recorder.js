@@ -354,6 +354,15 @@ function downsampleBuffer(buffer, inputSampleRate, outputSampleRate) {
   return result;
 }
 
+// MediaRecorder's streaming WebM can lack the duration required by STT.
+// Reuse the silence check's decoded samples, keeping the original for replay.
+export function transcriptionBlob(original, decoded) {
+  if (!/^audio\/webm\b/i.test(original.type) || !decoded?.length || !decoded.sampleRate) return original;
+  const rate = Math.min(16000, decoded.sampleRate);
+  const samples = downsampleBuffer(decoded.getChannelData(0), decoded.sampleRate, rate);
+  return encodeWav(samples, rate);
+}
+
 function encodeWav(samples, sampleRate) {
   const buffer = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buffer);

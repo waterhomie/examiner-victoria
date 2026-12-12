@@ -31,6 +31,7 @@ import { ERROR_KINDS, friendlyError, connectionErrorKind } from "../utils/errors
 import { safeDateStamp } from "../utils/format.js";
 import { saveMemo } from "../utils/memo.js";
 import { parseReport } from "../utils/reportView.js";
+import { shouldReview } from "../utils/feedbackView.js";
 import { displayQuestion, fitForSpeech, isSessionComplete, speakableText } from "../utils/sessionView.js";
 
 function lastAssistantText(session) {
@@ -41,12 +42,20 @@ function lastAssistantText(session) {
   return session?.current_question || "";
 }
 
+function coachingClip(turn, getRecording) {
+  return turn.feedback?.coaching && turn.source === "audio"
+    ? { id: turn.id, first: getRecording() } : {};
+}
+
 function newTurnId() {
   return `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function useExamController({ state, dispatch, speech, recordingReset }) {
+export function useExamController({ state, dispatch, speech, recordingReset, getRecording }) {
   const stateRef = useRef(state);
+  // Keep only this question’s two clips, outside the persisted session.
+  const clips = useRef({});
+  const lastListen = useRef("");
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
@@ -57,10 +66,11 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
   // updated on the next render, and the backend TTS limiter is per session.
   const speak = useCallback((text, options = {}) => {
     const { sessionId, ...playOptions } = options;
+    dispatch(patch({ voiceIssue: "" }));
     const clean = fitForSpeech(speakableText(text));
     if (!clean) return;
     void playSpeech(clean, sessionId || stateRef.current.session?.session_id, playOptions);
-  }, [playSpeech]);
+  }, [dispatch, playSpeech]);
 
   const bankLoading = useRef(false);
   const loadQuestionBank = useCallback(async () => {
@@ -128,6 +138,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     const startedAt = Date.now();
     stopCurrentAudio();
     clearPendingSpeech();
+    dispatch(patch({ voiceIssue: "" }));
     dispatch(answerSending({ question, phase: session.phase, transcript: cleaned, source, duration }));
     try {
       const data = await sendAnswer({ session, answer: cleaned, source, duration });
@@ -148,10 +159,10 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
         feedback: data.feedback || null,
         retakes: [],
       };
+      clips.current = coachingClip(turn, getRecording);
       dispatch(answerSucceeded(data, turn));
-      const coaching = Boolean(data.feedback?.coaching);
       const complete = isSessionComplete(data.session);
-      if (coaching) {
+      if (shouldReview(current.trainingMode, turn)) {
         if (!complete && stateRef.current.audioEnabled) {
           void prefetchSpeech(fitForSpeech(speakableText(data.spoken_text)), data.session?.session_id);
         }
@@ -162,7 +173,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
       }
     } catch (err) {
       sendTelemetryEvent("answer-error", { source, phase: session.phase, message: String(err?.message || err) });
-      const connectionIssue = connectionErrorKind(err);
+      const connectionIssue = connectionErrorKind(err) || (err?.status >= 500 ? ERROR_KINDS.CONNECTION : null);
       dispatch(answerFailed(
         {
           kind: connectionIssue || ERROR_KINDS.GENERIC,
@@ -173,7 +184,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     }
     // requestReportFor is defined below and stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearPendingSpeech, dispatch, prefetchSpeech, speak, stopCurrentAudio]);
+  }, [clearPendingSpeech, dispatch, getRecording, prefetchSpeech, speak, stopCurrentAudio]);
 
   const retryPending = useCallback(() => {
     const pending = stateRef.current.pendingAnswer;
@@ -186,7 +197,10 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
 
   const goNext = useCallback(() => {
     const current = stateRef.current;
+    stopCurrentAudio();
     unlockAudio(true);
+    clips.current = {};
+    lastListen.current = "";
     dispatch(nextQuestion());
     if (isSessionComplete(current.session)) {
       if (!current.report && current.reportStatus !== "loading") void requestReportFor(current.session);
@@ -194,36 +208,51 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     }
     speak(current.nextSpeech);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dispatch, speak, unlockAudio]);
+  }, [dispatch, speak, stopCurrentAudio, unlockAudio]);
 
   const replayQuestion = useCallback(() => {
     const current = stateRef.current;
     speak(current.nextSpeech || lastAssistantText(current.session), { manual: true });
   }, [speak]);
 
-  const listen = useCallback((text) => speak(text, { manual: true }), [speak]);
+  const listen = useCallback((text) => {
+    lastListen.current = text;
+    speak(text, { manual: true });
+  }, [speak]);
+
+  const retrySpeech = () => {
+    if ([SCREENS.REVIEW, SCREENS.RETAKE, SCREENS.RECAP].includes(state.screen) && lastListen.current) listen(lastListen.current);
+    else replayQuestion();
+  };
 
   const startRetake = useCallback((turnId) => {
     stopCurrentAudio();
+    lastListen.current = "";
+    dispatch(patch({ voiceIssue: "" }));
     dispatch(retakeStarted(turnId));
   }, [dispatch, stopCurrentAudio]);
 
   const finishRetake = useCallback((text, duration, source) => {
     const retake = stateRef.current.retake;
-    if (retake) dispatch(retakeDone(retake.turnId, text, duration, source));
-  }, [dispatch]);
+    if (!retake || retake.text) return;
+    clips.current = { ...clips.current, id: retake.turnId, second: source === "audio" ? getRecording() : null };
+    dispatch(retakeDone(retake.turnId, text, duration, source));
+  }, [dispatch, getRecording]);
 
   const cancelRetake = useCallback(() => {
     recordingReset?.();
-    dispatch(patch({ retake: null, draftText: "", screen: SCREENS.REVIEW }));
-  }, [dispatch, recordingReset]);
+    stopCurrentAudio();
+    dispatch(patch({ voiceIssue: "", retake: null, draftText: "", screen: SCREENS.REVIEW }));
+  }, [dispatch, recordingReset, stopCurrentAudio]);
 
   async function requestReportFor(session, returnScreen = null) {
     if (!session) return;
     stopCurrentAudio();
+    dispatch(patch({ voiceIssue: "" }));
     dispatch(reportRequested());
     try {
       const data = await buildReport(session);
+      clips.current = {};
       dispatch(reportSucceeded(data.report));
       const parsed = parseReport(data.report);
       if (parsed.oneThing) saveMemo(MEMO_KEY, parsed.oneThing);
@@ -236,6 +265,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
   }
 
   const stopSessionMedia = useCallback(() => {
+    lastListen.current = "";
     stopCurrentAudio();
     clearPendingSpeech();
     recordingReset?.();
@@ -243,6 +273,7 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
 
   const resetSession = useCallback(() => {
     stopSessionMedia();
+    clips.current = {};
     dispatch(goHome());
   }, [dispatch, stopSessionMedia]);
 
@@ -251,9 +282,12 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
     if (current.busy === "sending" || current.busy === "marking" || current.busy === "report" || current.marking) return null;
     const plan = endSessionPlan(current.trainingMode, current.session, options);
     stopSessionMedia();
-    dispatch(patch({ sheet: "", error: null }));
+    dispatch(patch({ sheet: "", error: null, voiceIssue: "" }));
     if (plan.action === "recap") void requestReportFor(current.session, current.screen);
-    else dispatch(goHome());
+    else {
+      clips.current = {};
+      dispatch(goHome());
+    }
     return plan.action;
     // requestReportFor is defined above and stable.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -273,6 +307,10 @@ export function useExamController({ state, dispatch, speech, recordingReset }) {
 
   return {
     cancelRetake,
+    retrySpeech,
+    recordings: clips.current.id === state.activeTurnId ? clips.current : {},
+    stopSpeech: stopCurrentAudio,
+    dismissVoiceIssue: () => dispatch(patch({ voiceIssue: "" })),
     discardPending,
     downloadRecord,
     downloadTranscript,

@@ -23,13 +23,3 @@ export function TranscriptSheet({ answer, feedback, label = "Your answer", sourc
     </section>
   );
 }
-
-export function MarkLegend() {
-  return (
-    <p className="legend" aria-label="Key">
-      <span><del className="mark-del">word</del> remove</span>
-      <span><ins className="mark-ins">word</ins> add</span>
-      <span><em className="mark-filler">um</em> filler</span>
-    </p>
-  );
-}

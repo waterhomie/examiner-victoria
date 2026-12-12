@@ -17,10 +17,10 @@ export const TRAINING_MODES = [
 
 // Order and copy match the V2.2 home screen.
 export const PRACTICE_TYPES = [
-  { value: "part1", label: "Part 1", title: "Interview", meta: "4 short questions", minutes: "4–5 min" },
+  { value: "part1", label: "Part 1", title: "Interview", minutes: "4–5 min" },
   { value: "part2", label: "Part 2", title: "Long turn", meta: "1 min prep · 2 min talk", minutes: "4 min" },
   { value: "part3", label: "Part 3", title: "Discussion", meta: "Bigger questions", minutes: "5 min" },
-  { value: "full", label: "Full", title: "Full mock test", meta: "Part 1 → 2 → 3", minutes: "12–15 min" },
+  { value: "full", label: "Full", title: "Full practice", mockTitle: "Full mock test", meta: "Part 1 → 2 → 3", minutes: "12–15 min" },
 ];
 
 export const PART2_PREP_SECONDS = 60;

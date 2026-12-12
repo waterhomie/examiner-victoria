@@ -1,241 +1,182 @@
+import { useLayoutEffect, useState } from "react";
 import { PRACTICE_TYPES, TRAINING_MODES } from "../../config/appConfig.js";
-import { greeting, isSessionComplete, partLabel } from "../../utils/sessionView.js";
+import { greeting, isSessionComplete, progressFor, questionsFor } from "../../utils/sessionView.js";
 import { Icon } from "../ui.jsx";
+import { Sheet } from "../Sheets.jsx";
+import { Clara, Logo, MicLabel, Ribbons } from "../CoachLayout.jsx";
+import record from "../../assets/record.svg";
+import underline from "../../assets/underline.svg";
 
-const CHIP_COUNT = 5;
-
-function pickChips(items, selected) {
-  const list = items.slice(0, CHIP_COUNT);
-  if (selected && !list.includes(selected)) list[list.length - 1] = selected;
-  return list;
+function TopicBrowser({ options, selected, showPreview, title, onSelect, onClose }) {
+  const [query, setQuery] = useState("");
+  const [category, setCategory] = useState("");
+  const categories = [...new Set(options.map(item => item.category).filter(Boolean))];
+  const filtered = options.filter(item => (!category || item.category === category)
+    && item.label.toLowerCase().includes(query.trim().toLowerCase()));
+  return (
+    <Sheet title={title} onClose={onClose} testId="topic-browser">
+      <div className="browser-tools">
+        <input type="search" aria-label="Search" placeholder="Search…" value={query} onChange={e => setQuery(e.target.value)} />
+        {categories.length > 0 && (
+          <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value)}>
+            <option value="">All categories</option>
+            {categories.map(name => <option key={name}>{name}</option>)}
+          </select>
+        )}
+      </div>
+      <div className="bank-options">
+        <button aria-pressed={!selected} onClick={() => onSelect("")}>Any</button>
+        {filtered.map(item => (
+          <div key={item.label}>
+            <button aria-pressed={item.label === selected} onClick={() => onSelect(item.label)}>
+              {item.label}{item.label === selected && <Icon name="check" />}
+            </button>
+            {showPreview && item.preview && <details><summary>Preview</summary><p>{item.preview}</p></details>}
+          </div>
+        ))}
+        {!filtered.length && <p role="status">No matches. Try another keyword or category.</p>}
+      </div>
+    </Sheet>
+  );
 }
 
-export function HomeScreen({
-  state,
-  desktop = false,
-  memo,
-  resume,
-  onChange,
-  onStart,
-  onResume,
-  onRetryBank,
-  onOpenSettings,
-}) {
+function ContinueCard({ resume, onResume, mock, type, selected }) {
+  const session = resume?.session;
+  const recap = resume && (resume.atRecap || resume.report || (!resume.reviewTurnId && isSessionComplete(session)));
+  const reviewing = resume && questionsFor(resume.turns || []).find(q => q.turns.some(t => t.id === resume.reviewTurnId));
+  const progress = progressFor(reviewing ? { ...session, phase: reviewing.turns[0].phase } : session);
+  const title = resume ? (recap ? "Your recap" : progress.label === "Part 1" && session.part1_topic || progress.label)
+    : selected || (mock ? type.mockTitle : "") || type.title;
+  const mode = (resume ? resume.trainingMode === "mock" : mock) ? "Mock" : "Practice";
+  const position = reviewing?.index || progress.current;
+  return (
+    <aside className="ongoing">
+      <Ribbons />
+      {/music|singing/i.test(title) ? <img className="album" src={record} alt="" /> :
+        <div className="mic-art" aria-hidden="true"><Icon name="mic" size={64} strokeWidth={1.6} /></div>}
+      <div className="inprogress"><i />{resume ? recap ? "Last session" : "In progress" : mode + " with Clara"}</div>
+      <h2 title={title}>{title}</h2>
+      <p>{resume ? recap ? mode : [progress.label !== title && progress.label, position && `Question ${position} of ${progress.total}`].filter(Boolean).join(" · ") || mode
+        : type.meta || "Short questions about everyday life"}</p>
+      {resume && <button onClick={onResume} data-testid="resume-session">
+        {recap ? resume.report ? "Open recap" : "Retry recap" : "Resume"} <Icon name="arrow" />
+      </button>}
+    </aside>
+  );
+}
+
+export function HomeScreen({ state, memo, resume, onChange, onStart, onResume, onRetryBank, onOpenSettings }) {
+  const [sheet, setSheet] = useState("");
+  useLayoutEffect(() => { window.scrollTo(0, 0); }, []);
   const { trainingMode, practiceType, part1Topic, cueCardTitle, practiceOptions, questionBankSeason } = state;
   const seasons = practiceOptions.seasons || [];
-  const season = seasons.find((option) => option.id === (questionBankSeason || practiceOptions.default_season));
-  const topics = season?.part1_topics || (practiceOptions.part1_topics || []).map((name) => ({ name }));
+  const season = seasons.find(option => option.id === (questionBankSeason || practiceOptions.default_season));
+  const topics = season?.part1_topics || (practiceOptions.part1_topics || []).map(name => ({ name }));
   const cards = season?.cue_cards || practiceOptions.cue_cards || [];
-  const usesTopic = practiceType === "part1";
-  const usesCard = practiceType === "part2" || practiceType === "part3";
-  const entries = usesTopic ? topics : usesCard ? cards : [];
-  const nameKey = usesTopic ? "name" : "title";
-  const pool = entries.map((item) => item[nameKey]);
-  const groups = new Map();
-  for (const item of entries) {
-    const category = item.category || "";
-    if (!groups.has(category)) groups.set(category, []);
-    groups.get(category).push(item);
-  }
-  const optionFor = (item) => <option key={item[nameKey]} value={item[nameKey]}>{item[nameKey]}</option>;
-  const selected = usesTopic ? part1Topic : cueCardTitle;
-  const chips = pickChips(pool, selected);
-  const setSelected = (value) => onChange(usesTopic ? { part1Topic: value } : { cueCardTitle: value });
-  const bankLabel = practiceOptions.question_bank_label || "Question bank";
-  const topicPicker = (
-    <label className={usesCard ? "topic-more cue-card-picker" : "topic-more"}>
-      <span className="sr-only">All {usesTopic ? "topics" : "cue cards"}</span>
-      <select value="" onChange={(event) => {
-        const value = event.target.value;
-        if (value) setSelected(value);
-      }} data-testid="topic-select">
-        <option value="">{usesTopic ? "More…" : `All ${pool.length} cue cards`}</option>
-        {[...groups].map(([category, items]) => category ? (
-          <optgroup key={category} label={category}>{items.map(optionFor)}</optgroup>
-        ) : items.map(optionFor))}
-      </select>
-    </label>
-  );
-
-  const intro = (
-    <>
-      <p className="kicker">{greeting()}</p>
-      <h1 className="serif home-title">What shall we practise today?</h1>
-    </>
-  );
-
-  const context = (
-    <>
-      {memo?.text ? (
-        <aside className="memo" data-testid="memo">
-          <b>From last time:</b> {memo.text}
-        </aside>
-      ) : null}
-
-      {resume ? (
-        <button className="resume-card" type="button" onClick={onResume} data-testid="resume-session">
-          <span>
-            <b>{resume.atRecap && !resume.report ? "Retry recap" : resume.report || (!resume.reviewTurnId && isSessionComplete(resume.session)) ? "Open your recap" : "Carry on where you stopped"}</b>
-            <small>{partLabel(resume.session?.phase)} · {resume.trainingMode === "mock" ? "Mock" : "Practice"}</small>
-          </span>
-          <Icon name="chevron" />
-        </button>
-      ) : null}
-    </>
-  );
-
-  const bank = state.bankStatus !== "ready" ? (
-    <section className="bank-card" aria-label="Question bank">
-      <span role="status">{state.bankStatus === "failed" ? "Couldn’t load the question bank." : "Loading the question bank…"}</span>
-      {state.bankStatus === "failed" ? (
-        <button className="btn small ghost" type="button" onClick={onRetryBank} data-testid="retry-bank">Try again</button>
-      ) : null}
-    </section>
-  ) : (
-    <section className="bank-card" aria-label="Question bank">
-      <span className="bank-dot" aria-hidden="true" />
-      <span>
-        {season ? (
-          <select
-            aria-label="Question bank season"
-            data-testid="question-bank-season"
-            value={season.id}
-            onChange={(event) => onChange({
-              questionBankSeason: event.target.value,
-              part1Topic: "",
-              cueCardTitle: "",
-            })}
-          >
-            {seasons.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
-          </select>
-        ) : <b>{bankLabel}</b>}
-        {season?.note ? <small>{season.note}</small> : null}
-        <small>
-          {topics.length ? `${topics.length} Part 1 topics` : "Part 1 topics"} · {cards.length ? `${cards.length} cue cards` : "cue cards"}
-        </small>
-      </span>
-    </section>
-  );
-
-  const modes = (
-    <>
-      <div className="segmented" role="radiogroup" aria-label="Mode">
-        {TRAINING_MODES.map((mode) => (
-          <button
-            key={mode.value}
-            type="button"
-            role="radio"
-            aria-checked={trainingMode === mode.value}
-            className={trainingMode === mode.value ? "is-on" : ""}
-            onClick={() => onChange({ trainingMode: mode.value })}
-            data-testid={`mode-${mode.value}`}
-          >
-            {mode.label}
-          </button>
-        ))}
-      </div>
-      <p className="hint">{TRAINING_MODES.find((mode) => mode.value === trainingMode)?.hint}</p>
-    </>
-  );
-
-  const parts = (
-    <div className="part-list" role="radiogroup" aria-label="What to practise">
-      {PRACTICE_TYPES.map((type) => (
-        <button
-          key={type.value}
-          type="button"
-          role="radio"
-          aria-checked={practiceType === type.value}
-          className={`part-row${practiceType === type.value ? " is-on" : ""}`}
-          onClick={() => onChange({ practiceType: type.value })}
-          data-testid={`part-${type.value}`}
-        >
-          <span className="part-tag">{type.value === "full" ? "All" : type.label}</span>
-          <span className="part-copy">
-            <b>{type.title}</b>
-            <small>{type.meta}</small>
-          </span>
-          <span className="part-min">{type.minutes}</span>
-        </button>
-      ))}
-    </div>
-  );
-
-  const topicChoices = pool.length ? (
-    <section className="topics" aria-label={usesTopic ? "Topic" : "Cue card"}>
-      <p className="kicker">{usesTopic ? "Topic" : "Cue card"}</p>
-      <div className="chip-row">
-        <button type="button" className={`topic-chip${!selected ? " is-on" : ""}`} onClick={() => setSelected("")}>
-          Any
-        </button>
-        {usesCard ? topicPicker : null}
-        {chips.map((item) => (
-          <button
-            key={item}
-            type="button"
-            className={`topic-chip${selected === item ? " is-on" : ""}`}
-            onClick={() => setSelected(item)}
-          >
-            {item}
-          </button>
-        ))}
-        {usesTopic ? topicPicker : null}
-      </div>
-    </section>
-  ) : null;
-
-  const startButton = (
-    <button className="btn main" type="button" onClick={onStart} disabled={state.bankStatus !== "ready"} data-testid="start-button">
-      <span className="ember-dot" aria-hidden="true"><Icon name="mic" size={12} strokeWidth={2.6} /></span>
-      Start
-    </button>
-  );
-
+  const interview = practiceType === "part1";
+  const full = practiceType === "full";
+  const selected = full ? "" : interview ? part1Topic : cueCardTitle;
+  const options = (interview ? topics : cards).map(item => ({ ...item, label: item.name || item.title }));
+  const mock = trainingMode === "mock";
+  const type = PRACTICE_TYPES.find(item => item.value === practiceType);
+  const close = () => setSheet("");
+  const ready = state.bankStatus === "ready";
+  const chooseSeason = id => {
+    if (id !== season?.id) onChange({ questionBankSeason: id, part1Topic: "", cueCardTitle: "" });
+    close();
+  };
   return (
-    <main className={desktop ? "screen paper home home-desktop" : "screen paper home"} data-testid="home-screen">
-      <header className="bar">
-        <div className="home-brand">
-          <span className="brand">Say It Again</span>
-          <span className="home-brand-caption">IELTS Speaking Practice</span>
-        </div>
-        <button className="icon-btn" type="button" onClick={onOpenSettings} aria-label="Settings" data-testid="open-settings">
-          <Icon name="settings" />
-        </button>
-      </header>
-
-      {desktop ? (
-        <div className="desk-home-body">
-          <div className="desk-home-intro">{intro}</div>
-          <div className="desk-home-grid">
-            <section className="desk-home-panel" aria-labelledby="practice-setup">
-              <h2 id="practice-setup" className="serif">Set up your session</h2>
-              {modes}
-              {parts}
-            </section>
-            <div className="desk-home-side">
-              <section className="desk-home-panel" aria-labelledby="question-source">
-                <h2 id="question-source" className="serif">Question bank</h2>
-                {bank}
-                {topicChoices}
-                {startButton}
-              </section>
-              {context}
+    <>
+      <div className="coach" data-testid="home-screen">
+        <header className="mast"><div className="shell">
+          <Logo /><span className="product">IELTS Speaking</span><div className="grow" />
+          {(resume || memo?.text) && <button className="link" aria-label="History" onClick={() => setSheet("history")}>
+            <Icon name="history" /><span>History</span>
+          </button>}
+          <button className="round" aria-label="Settings" data-testid="open-settings" onClick={onOpenSettings}><Icon name="settings" size={21} /></button>
+        </div></header>
+        <main className="shell home">
+          <div className="intro">
+            <div className="eyebrow"><Icon name="sun" />{greeting()}</div>
+            <h1>Ready to speak <em>again?<img className="swash" src={underline} alt="" /></em></h1>
+          </div>
+          <ContinueCard {...{ resume, onResume, mock, type, selected }} />
+          <section className="setup">
+            <div className="flex">
+              <h2>New session</h2>
+              <div className="tabs" role="group" aria-label="Mode">
+                {TRAINING_MODES.map(mode => (
+                  <button key={mode.value} aria-pressed={trainingMode === mode.value} onClick={() => onChange({ trainingMode: mode.value })}
+                    data-testid={"mode-" + mode.value}>{mode.label}</button>
+                ))}
+              </div>
             </div>
+            <p className="hint">{TRAINING_MODES.find(mode => mode.value === trainingMode)?.hint}</p>
+            <div className="parts" role="group" aria-label="What to practise">
+              {PRACTICE_TYPES.map((part, i) => (
+                <button key={part.value} aria-pressed={type === part} onClick={() => onChange({ practiceType: part.value })}
+                  data-testid={"part-" + part.value}>
+                  <span className="particon"><Icon name={["chat","card","discuss","bars"][i]} size={24} /></span>
+                  <span><small>{part.value === "full" ? "All parts" : part.label}</small>
+                    <strong>{mock && part.mockTitle ? "Full mock" : part.title}</strong></span>
+                  <span className="dur">{part.minutes}</span>
+                </button>
+              ))}
+            </div>
+            <div className="rows">
+              {ready ? (
+                <>
+                  <button className="row" data-testid="question-bank-season" onClick={() => setSheet("season")}>
+                    <Icon name="book" />Question bank<b>{season?.label.split(" · ")[0] || practiceOptions.question_bank_label}</b><Icon name="chevron" />
+                  </button>
+                  {!full && <button className="row" data-testid="topic-select" onClick={() => setSheet("topics")}>
+                    <Icon name={interview ? "note" : "card"} />{interview ? "Topic" : "Cue card"}
+                    <b className="topic-label">{selected || "Any"}</b><Icon name="chevron" />
+                  </button>}
+                </>
+              ) : state.bankStatus === "failed" ? (
+                <button className="row" onClick={onRetryBank} data-testid="retry-bank">Couldn’t load the question bank. Try again</button>
+              ) : <p className="row" role="status">Loading the question bank…</p>}
+            </div>
+            <div className="dock">
+              <button className="primary" disabled={!ready} data-testid="start-button" onClick={onStart}>
+                <MicLabel>Start {trainingMode}</MicLabel>
+              </button>
+            </div>
+          </section>
+          <aside className="note">
+            <div className="byline"><Clara /> Clara’s note</div>
+            {memo?.text ? <><p data-testid="memo">“{memo.text}”</p>
+              <button className="link" onClick={() => setSheet("history")}>From your last session <Icon name="arrow" size={16} /></button></> :
+              <p>{mock ? "“Try to answer each question as you would in the exam.”" : "“Give a reason, then add one detail from your own life.”"}</p>}
+          </aside>
+        </main>
+      </div>
+      {sheet === "season" && (
+        <Sheet title="Question bank" onClose={close}>
+          <div className="bank-options">
+            {seasons.map(item => (
+              <button key={item.id} aria-pressed={item === season} onClick={() => chooseSeason(item.id)}>
+                <span>{item.label}<small>{item.note}</small>
+                  <small>{item.part1_topics.length} Part 1 topics · {item.cue_cards.length} cue cards</small></span>
+                {item === season && <Icon name="check" />}
+              </button>
+            ))}
+            {!seasons.length && <p>{practiceOptions.question_bank_label} · {topics.length} topics · {cards.length} cards</p>}
           </div>
-        </div>
-      ) : (
-        <>
-          <div className="home-scroll">
-            {intro}
-            {context}
-            {bank}
-            {modes}
-            {parts}
-            {topicChoices}
-          </div>
-          <footer className="cta">{startButton}</footer>
-        </>
+        </Sheet>
       )}
-    </main>
+      {sheet === "topics" && <TopicBrowser title={interview ? "Choose a topic" : "Choose a cue card"} options={options}
+        selected={selected} showPreview={!mock && practiceType === "part2"} onClose={close}
+        onSelect={value => { onChange(interview ? { part1Topic: value } : { cueCardTitle: value }); close(); }} />}
+      {sheet === "history" && (
+        <Sheet title="On this device" onClose={close}>
+          <div className="bank-options">
+            {memo?.text && <p>From last time · {memo.text}</p>}
+            {resume && <button onClick={onResume}>Open saved session <Icon name="arrow" /></button>}
+          </div>
+        </Sheet>
+      )}
+    </>
   );
 }

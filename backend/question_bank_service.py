@@ -109,6 +109,7 @@ def _option(entry, key):
         "id": re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-"),
         "category": entry.get("category"),
         "status": entry.get("season_status"),
+        **({"preview": entry["prompt"]} if key == "title" and entry.get("prompt") else {}),
     }
 
 

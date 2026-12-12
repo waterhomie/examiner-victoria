@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { sendTelemetryEvent, transcribeAudio } from "../api.js";
 import { createBrowserSpeechTranscriber } from "../browserSpeechTranscriber.js";
-import { createAnswerRecorder, WavRecorder } from "../recorder.js";
+import { createAnswerRecorder, transcriptionBlob, WavRecorder } from "../recorder.js";
 import { recordingIsClearlySilent } from "../utils/audioSilence.js";
 import { transcriptionRecovery } from "../utils/errors.js";
 import { usePagehideCleanup, useRecordingTimer } from "./useBrowserEffects.js";
@@ -51,14 +51,15 @@ async function startPreferredRecorder(attempt) {
 
 async function serverTranscribe(result, source, signal) {
   const started = Date.now();
-  const transcription = await transcribeAudio(result.blob, signal);
+  const upload = result.uploadBlob || result.blob;
+  const transcription = await transcribeAudio(upload, signal);
   if (signal.aborted) return "";
   const text = (transcription.text || "").trim();
   if (!text) throw new Error("No clear speech was detected.");
   recordTranscriptionDiagnostic({
     stage: "transcription-completed", source, serverTotalMs: Date.now() - started,
     stt_duration_ms: transcription.stt_duration_ms || transcription.elapsed_ms || null,
-    recorderType: result.recorderType || "unknown", blobSize: result.blob.size, duration: result.duration,
+    recorderType: result.recorderType || "unknown", blobSize: upload.size, duration: result.duration,
   });
   return text;
 }
@@ -186,14 +187,17 @@ export function useAnswerRecording({ session, retakeTurnId, onTranscribed, onErr
       attempt.result = result;
       playbackUrl.current = URL.createObjectURL(result.blob);
       setLastRecordingUrl(playbackUrl.current);
-      const silent = await recordingIsClearlySilent(result.blob);
+      const fastText = (browserText || "").trim();
+      const useBrowser = shouldTrustBrowserTranscript(fastText, result.duration);
+      const silent = await recordingIsClearlySilent(result.blob, decoded => {
+        if (!useBrowser && !signal.aborted) result.uploadBlob = transcriptionBlob(result.blob, decoded);
+      });
       if (signal.aborted) return;
       if (silent) {
         recordTranscriptionDiagnostic({ stage: "recording-clearly-silent", duration: result.duration });
         throw new Error("Clearly silent recording.");
       }
-      const fastText = (browserText || "").trim();
-      if (shouldTrustBrowserTranscript(fastText, result.duration)) {
+      if (useBrowser) {
         recordTranscriptionDiagnostic({
           stage: "transcription-completed", source: "browser", stt_duration_ms: Date.now() - startedAt,
           recorderType: result.recorderType || "unknown", blobSize: result.blob.size, duration: result.duration,
@@ -226,6 +230,6 @@ export function useAnswerRecording({ session, retakeTurnId, onTranscribed, onErr
     if (recording && maxSeconds > 0 && elapsed >= maxSeconds) void stop();
   });
 
-  return { canRetry, elapsed, lastRecordingUrl, liveCaption, recording, resetRecording,
+  return { getRecording: () => active.current?.result?.blob, canRetry, elapsed, lastRecordingUrl, liveCaption, recording, resetRecording,
     starting: phase === "starting", transcribing: phase === "transcribing", start, stop, retryLast };
 }

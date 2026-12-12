@@ -200,6 +200,19 @@ class AdaptiveFeedbackTests(unittest.TestCase):
         self.model.return_value = output(rewrite="I like music because it helps me relax every morning.")
         self.assertIsNone(coach_part1_answer(QUESTION, ANSWER, True).feedback[2])
 
+    def test_school_answer_accepts_inflections_but_keeps_the_facts(self):
+        answer = ("Yes, I have music class when I was in primary school. "
+                  "Our teacher teach us two song every week, but I didn't liked singing.")
+        rewrite = ("Yes, I had music classes when I was in primary school. "
+                   "Our teacher taught us two songs every week, but I didn't like singing.")
+        self.model.return_value = output(answer, rewrite=rewrite)
+        result = coach_part1_answer("Did you have music lessons at school?", answer, True)
+        self.assertEqual(result.feedback[2], rewrite)
+        for changed in ("three songs", "two poems"):
+            self.assertFalse(grounded_rewrite(answer, rewrite.replace("two songs", changed)))
+        self.assertFalse(grounded_rewrite(answer, rewrite.replace("didn't like", "liked")))
+        self.assertFalse(grounded_rewrite(answer, rewrite.replace("every week", "every morning")))
+
     def test_f015_rewrite_and_internal_metadata_containment(self):
         answer = "Music I like because after school it make me relax."
         self.model.return_value = output(answer, correction="Use it makes.",

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon, Modal, Toggle } from "./ui.jsx";
+import { countWords } from "../utils/sessionView.js";
 import { SystemCheck } from "./SystemCheck.jsx";
 
-function Sheet({ title, onClose, children, testId }) {
+export function Sheet({ title, onClose, children, testId, swipe }) {
   return (
     <Modal label={title} onClose={onClose}>
-      <section className="bottom-sheet" data-testid={testId}>
+      <section className="bottom-sheet" data-testid={testId} {...swipe}>
         <header className="sheet-bar">
           <h2>{title}</h2>
           <button className="icon-btn" type="button" onClick={onClose} aria-label="Close">
@@ -18,8 +19,9 @@ function Sheet({ title, onClose, children, testId }) {
   );
 }
 
-export function TypeSheet({ question, text, onTextChange, onSend, onClose, inline = false }) {
+export function TypeSheet({ question, text, onTextChange, onSend, onClose, swipe, inline = false }) {
   const inputRef = useRef(null);
+  const words = inline ? countWords(text) : 0;
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
@@ -29,7 +31,12 @@ export function TypeSheet({ question, text, onTextChange, onSend, onClose, inlin
   };
   const form = (
     <form onSubmit={send} className="type-form">
-      {inline ? <label htmlFor="desktop-answer">Your answer</label> : <p className="hint serif">{question}</p>}
+      {inline ? (
+        <header className="desk-type-heading">
+          <label className="serif" htmlFor="desktop-answer">Your answer</label>
+          <span className="hint">{words} {words === 1 ? "word" : "words"}</span>
+        </header>
+      ) : <p className="hint serif">{question}</p>}
       <textarea
         ref={inputRef}
         id={inline ? "desktop-answer" : undefined}
@@ -48,14 +55,15 @@ export function TypeSheet({ question, text, onTextChange, onSend, onClose, inlin
       <p className="hint">Typed answers can't be checked for pace or hesitations.</p>
       {inline ? (
         <div className="desk-type-actions">
-          <button className="btn ghost small" type="button" onClick={onClose}>Cancel</button>
+          <span className="hint">Ctrl / ⌘ + Enter to send</span>
+          <button className="btn ghost small" type="button" onClick={onClose}>Back</button>
           <button className="btn main small" type="submit" disabled={!text.trim()} data-testid="type-send">Send</button>
         </div>
       ) : <button className="btn main" type="submit" disabled={!text.trim()} data-testid="type-send">Send</button>}
     </form>
   );
-  return inline ? <section className="desk-composer" aria-label="Type your answer" data-testid="desktop-composer">{form}</section>
-    : <Sheet title="Type your answer" onClose={onClose} testId="type-sheet">{form}</Sheet>;
+  return inline ? <section className="desk-composer paper" aria-label="Type your answer" data-testid="desktop-composer">{form}</section>
+    : <Sheet title="Type your answer" onClose={onClose} testId="type-sheet" swipe={swipe}>{form}</Sheet>;
 }
 
 export function EndSheet({ trainingMode, answerCount, totalQuestions, onConfirm, onClose }) {

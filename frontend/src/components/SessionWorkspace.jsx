@@ -1,48 +1,41 @@
 import { SCREENS } from "../state/initialState.js";
+import { questionsFor } from "../utils/sessionView.js";
+import { CoachLayout } from "./CoachLayout.jsx";
 import { MarkingScreen } from "./screens/MarkingScreen.jsx";
 import { RetakeScreen } from "./screens/RetakeScreen.jsx";
 import { ReviewScreen } from "./screens/ReviewScreen.jsx";
 
 export function SessionWorkspace({
-  state, desktop, exam, complete, retakeTurn, controller, reviewDisabled,
-  feedbackHidden, onHideFeedback, onEnd,
+  state, desktop, voiceNotice, exam, editor, history, complete, retakeTurn, controller, reviewDisabled, onEnd,
 }) {
-  if (desktop && state.trainingMode === "mock") return <div className="desk desk-mock">{exam}</div>;
-
-  const active = state.turns.find((turn) => turn.id === state.activeTurnId)
-    || (desktop ? state.turns.findLast((turn) => turn.feedback?.coaching) : null);
-  let panel;
-  if (desktop ? state.marking : state.screen === SCREENS.MARKING) {
-    panel = <MarkingScreen marking={state.marking} />;
-  } else if (desktop ? state.retake?.text && retakeTurn : state.screen === SCREENS.RETAKE) {
-    panel = (
-      <RetakeScreen turn={retakeTurn} retake={state.retake} complete={complete} embedded={desktop}
-        onTryAgain={() => controller.startRetake(retakeTurn.id)} onNext={controller.goNext} />
-    );
-  } else if (desktop ? active?.feedback?.coaching : state.screen === SCREENS.REVIEW) {
-    panel = (
-      <ReviewScreen turn={active} index={state.turns.indexOf(active) + 1} complete={complete} embedded={desktop}
-        onHide={desktop && !complete ? onHideFeedback : undefined}
-        retakeDisabled={desktop && (reviewDisabled || state.sheet === "type")}
-        onRetake={() => controller.startRetake(active.id)} onNext={controller.goNext}
-        onListen={controller.listen} onEnd={onEnd} busy={state.busy} />
+  const comparing = state.screen === SCREENS.RETAKE;
+  const reviewing = state.screen === SCREENS.REVIEW;
+  const turn = comparing ? retakeTurn : state.turns.find(item => item.id === state.activeTurnId);
+  if ((reviewing || comparing) && state.trainingMode === "practice" && turn?.feedback?.coaching) {
+    const question = questionsFor(state.turns).find(item => item.turns.includes(turn));
+    const actions = {
+      complete, disabled: Boolean(state.busy) || (reviewing && reviewDisabled),
+      onRetake: () => controller.startRetake(turn.id), onNext: controller.goNext,
+    };
+    return (
+      <CoachLayout session={state.session} question={question} turn={turn} busy={state.busy} comparing={comparing} onEnd={onEnd}>
+        {voiceNotice}
+        {comparing ? (
+          <RetakeScreen turn={turn} retake={state.retake} controller={controller} actions={actions} />
+        ) : (
+          <ReviewScreen turn={turn} controller={controller} actions={actions}
+            continuation={question?.turns.indexOf(turn) > 0} />
+        )}
+      </CoachLayout>
     );
   }
-  if (!desktop) return panel || exam;
-  const showFeedback = !feedbackHidden || complete;
+  const marking = state.screen === SCREENS.MARKING && state.marking;
+  const panel = marking ? <MarkingScreen marking={marking} /> : editor || history;
+  if (!desktop) return marking ? panel : <>{exam}{editor}</>;
   return (
-    <div className={"desk" + (showFeedback ? "" : " is-feedback-hidden")}>
+    <div className={panel ? "desk" : "desk desk-focus"}>
       {exam}
-      {showFeedback ? (
-        <aside className="desk-feedback" aria-label="Answer feedback">
-          {panel || (
-            <main className="screen paper desk-empty">
-              <p className="kicker">REVIEW</p>
-              <p className="serif">Your feedback will appear here after each answer.</p>
-            </main>
-          )}
-        </aside>
-      ) : null}
+      {panel && <aside className="desk-feedback" aria-label={marking ? "Checking answer" : editor ? "Answer editor" : "Previous answer"}>{panel}</aside>}
     </div>
   );
 }

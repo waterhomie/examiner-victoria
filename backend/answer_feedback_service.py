@@ -114,6 +114,13 @@ def build_correction(correction: str | None, answer: str, phase: str) -> AnswerC
     if not correction:
         return None
     anchors = correction_text_anchors(correction)
+    if not anchors and phase in {"part2_long", "part2_followup", "part3"}:
+        # Preserve the model's reason in sentence, and only anchor a verbatim quote.
+        change, separator, _ = correction.partition(" because ")
+        if separator:
+            pair = correction_text_anchors(change)
+            if pair and re.search(rf"(?<!\w){re.escape(pair[0])}(?!\w)", answer, re.I):
+                anchors = pair
     if not anchors and phase == "part2_long":
         anchors = part2_sentence_anchors(correction, answer)
     if not anchors:
