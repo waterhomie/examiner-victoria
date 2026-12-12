@@ -19,3 +19,4 @@ frontend/.env
 frontend/.env.*
 backend/.env
 backend/.env.*
+archive

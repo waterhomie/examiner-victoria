@@ -1,6 +1,6 @@
 # Examiner Victoria V4 · Coach UI — Handoff
 
-V4 coach UI was merged into `main` through [PR #61](https://github.com/waterhomie/examiner-victoria/pull/61) and, according to the project owner, deployed at <https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/>. The service name and CloudBase configuration remain to be confirmed. The previously known adaptive smoke-test failure was fixed through [PR #62](https://github.com/waterhomie/examiner-victoria/pull/62); the full backend smoke test now passes. The original implementation branch was `v4/coach-ui` (based on `main` @ `5af1cee`).
+V4 coach UI was merged into `main` through [PR #61](https://github.com/waterhomie/say-it-again/pull/61) and, according to the project owner, deployed at <https://examiner-victoria-v3-320075-7-1330057446.sh.run.tcloudbase.com/>. The service name and CloudBase configuration remain to be confirmed. The previously known adaptive smoke-test failure was fixed through [PR #62](https://github.com/waterhomie/say-it-again/pull/62); the full backend smoke test now passes. The original implementation branch was `v4/coach-ui` (based on `main` @ `5af1cee`).
 
 ## 1. What V4 is
 
@@ -141,7 +141,7 @@ phrases is the easiest way to see the review screen's marks.
 | Check | Result |
 | --- | --- |
 | `python -m backend.answer_feedback_test` | 9 tests OK |
-| `python -m backend.smoke_test` | Passes in the full Windows project check after [PR #62](https://github.com/waterhomie/examiner-victoria/pull/62) fixed the adaptive copied-answer detection. The earlier failure reproduced on the pre-V4 baseline `main` @ `5af1cee`; it is now resolved. |
+| `python -m backend.smoke_test` | Passes in the full Windows project check after [PR #62](https://github.com/waterhomie/say-it-again/pull/62) fixed the adaptive copied-answer detection. The earlier failure reproduced on the pre-V4 baseline `main` @ `5af1cee`; it is now resolved. |
 | `pnpm run test:smoke` (frontend) | pass |
 | `pnpm run build` | pass |
 | End-to-end Playwright flow against the fake backend | pass. It covered home → call → exam → recording → marking → review → retake → recap, typed answer, Part 2 prep/speak/review, settings, offline card plus auto-retry, mic denied (WeChat UA), silent recording, desktop split and the home memo. |
@@ -149,7 +149,7 @@ phrases is the easiest way to see the review screen's marks.
 
 ## 8. Decisions for the owner / next steps for Codex
 
-1. **Completed in [PR #62](https://github.com/waterhomie/examiner-victoria/pull/62):** the adaptive copied-answer detection now accepts the current and legacy natural-version labels, and `smoke_test.py` runs end to end.
+1. **Completed in [PR #62](https://github.com/waterhomie/say-it-again/pull/62):** the adaptive copied-answer detection now accepts the current and legacy natural-version labels, and `smoke_test.py` runs end to end.
 2. **TTS rate limit.** V4 prefetches the next question, so a fast session can
    reach `TTS_RATE_LIMIT_PER_MINUTE=3` per session. Two 429s appeared in the
    scripted fast flow. These are handled gracefully (voice banner, text
@@ -196,4 +196,4 @@ feat(v4): coach UI with structured answer feedback
 - scripts: V4 check_project rules, local fake backend for UI work
 ```
 
-The V4 implementation was merged through [PR #61](https://github.com/waterhomie/examiner-victoria/pull/61). The text above is retained as the original handoff's commit summary.
+The V4 implementation was merged through [PR #61](https://github.com/waterhomie/say-it-again/pull/61). The text above is retained as the original handoff's commit summary.

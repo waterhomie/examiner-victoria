@@ -2,9 +2,9 @@
 
 ## Repository context
 
-- Repository: `waterhomie/examiner-victoria`
+- Repository: `waterhomie/say-it-again`
 - Default and development branch: `main`
-- Current release line: V4 on `main` ([PR #61](https://github.com/waterhomie/examiner-victoria/pull/61)); `v3.0.0-beta.1` is historical
+- Current release line: V4 on `main` ([PR #61](https://github.com/waterhomie/say-it-again/pull/61)); `v3.0.0-beta.1` is historical
 - Frozen V2 release: tag `v2.0.0`, commit `d592900e29c0cdcc4576d884c178991deea7013c`
 - Identify the current checkout with `git worktree list` and verify its branch against the intended `main` release.
 - Current release and deployment state: `README.md`, `docs/DEPLOYMENT.md`, and `docs/V4_HANDOFF.md`; `docs/V3_CURRENT_STATUS.md` is historical
