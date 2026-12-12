@@ -39,8 +39,7 @@ function Test-ShouldIncludeBundlePath {
         "validate_question_bank.py",
         "backend",
         "frontend",
-        "scripts",
-        "v2"
+        "scripts"
     )
     if (-not ($allowedTopLevel -contains $topLevel)) {
         return $false

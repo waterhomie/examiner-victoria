@@ -11,7 +11,7 @@
 - CloudBase source branch for V4: pending confirmation
 - The former `v3/domestic-public-beta` integration branch is retired
 - Active paths: `frontend/`, `backend/`, `backend/question_bank/`, `scripts/`, `docs/`, `frontend/dist`, and `backend.app:app`
-- Structure migration: Phase 0, Phase 1, Phase 3, and Phase 2 are complete; root `validate_question_bank.py` remains stable and `v2/` is frozen historical evidence only
+- Structure migration: Phase 0, Phase 1, Phase 3, and Phase 2 are complete; root `validate_question_bank.py` remains stable and `archive/v2/` is frozen historical evidence only
 
 ## Normal task lifecycle
 

@@ -1,6 +1,6 @@
 # Local Run Guide
 
-> Current source and tooling live in `frontend/`, `backend/`, and `scripts/`. The `v2/` directory contains frozen historical evidence only.
+> Current source and tooling live in `frontend/`, `backend/`, and `scripts/`. The `archive/v2/` directory contains frozen historical evidence only.
 
 ## Start
 

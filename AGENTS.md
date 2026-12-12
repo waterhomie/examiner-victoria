@@ -17,7 +17,7 @@ Do not create new version-numbered active source or tooling roots. A future prod
 
 Examiner Victoria V4 is the current `main` product line. Active React code is in `frontend/`; active FastAPI code is in `backend/`; the runtime entrypoint is `backend.app:app`; and production static files are built into `frontend/dist`.
 
-Current PowerShell tooling is in `scripts/`, current operating documents are in `docs/`, and question-bank data is packaged under `backend/question_bank/`. The root `validate_question_bank.py` remains the stable project validation entry. The `v2/` tree contains frozen V2 historical evidence only and must not be treated as current runtime source or tooling. Phase 0, Phase 1, Phase 3, and Phase 2 are complete; no further repository-structure refactor is currently planned.
+Current PowerShell tooling is in `scripts/`, current operating documents are in `docs/`, and question-bank data is packaged under `backend/question_bank/`. The root `validate_question_bank.py` remains the stable project validation entry. The `archive/v2/` tree contains frozen V2 historical evidence only and must not be treated as current runtime source or tooling. Phase 0, Phase 1, Phase 3, and Phase 2 are complete; no further repository-structure refactor is currently planned.
 
 V2 remains preserved by tag `v2.0.0`, its frozen commit, QA records, and Railway historical reference. `main` no longer represents the V2 branch.
 
@@ -105,6 +105,6 @@ For code work, the recommended full check is:
 powershell.exe -ExecutionPolicy Bypass -File .\scripts\check_project.ps1 -SkipInstall
 ```
 
-Use the relevant compile, smoke, build, and focused regression tests documented by the repository. Do not call tools from the historical `v2/` directory.
+Use the relevant compile, smoke, build, and focused regression tests documented by the repository. Do not call tools from the historical `archive/v2/` directory.
 
 Create commits and PRs only when authorized. Never auto-merge unless the user explicitly requests that exact action.

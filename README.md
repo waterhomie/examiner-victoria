@@ -18,7 +18,7 @@ V4 is the current product line on the default branch, `main`. Five anonymous tes
 - V4 implementation and follow-up: [V4 Handoff](docs/V4_HANDOFF.md)
 - Frozen V2 Railway reference: [Examiner Victoria V2](https://examiner-victoria-v2-production.up.railway.app)
 
-The GitHub repository was renamed from `waterhomie/examiner-victoria-v2` to `waterhomie/examiner-victoria` on 2026-07-13, then to `waterhomie/say-it-again`. The canonical local worktree folder keeps its historical name. The active runtime and tooling now live in top-level `frontend/`, `backend/`, and `scripts/`. Current operating guides live in `docs/`; `v2/` contains frozen V2 historical evidence. See the [project archive](archive/README.md) for the original prototype.
+The GitHub repository was renamed from `waterhomie/examiner-victoria-v2` to `waterhomie/examiner-victoria` on 2026-07-13, then to `waterhomie/say-it-again`. The canonical local worktree folder keeps its historical name. The active runtime and tooling now live in top-level `frontend/`, `backend/`, and `scripts/`. Current operating guides live in `docs/`; `archive/v2/` contains frozen V2 historical evidence. See the [project archive](archive/README.md) for the original prototype.
 
 ## Practice features
 

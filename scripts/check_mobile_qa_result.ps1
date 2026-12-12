@@ -1,5 +1,5 @@
 param(
-    [string]$ResultPath = ".\v2\MOBILE_QA_RESULT.md",
+    [string]$ResultPath = ".\archive\v2\MOBILE_QA_RESULT.md",
     [switch]$AllowPartial
 )
 
@@ -20,7 +20,7 @@ Set-Location -LiteralPath $repoRoot
 Write-Host "Checking Examiner Victoria mobile QA result..." -ForegroundColor Cyan
 
 if (-not (Test-Path -LiteralPath $ResultPath)) {
-    throw "Mobile QA result is missing. Copy v2\MOBILE_QA_RESULT.template.md to v2\MOBILE_QA_RESULT.md after real-device testing, then fill it in."
+    throw "Mobile QA result is missing. Copy archive\v2\MOBILE_QA_RESULT.template.md to archive\v2\MOBILE_QA_RESULT.md after real-device testing, then fill it in."
 }
 
 $content = Get-Content -LiteralPath $ResultPath -Raw
